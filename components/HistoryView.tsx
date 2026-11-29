@@ -103,19 +103,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
     setConfirmDelete(null);
   };
 
-  const handleSaveDayAsRoutine = () => {
-    if (!dailyStats) return;
-    
-    const combinedSession: WorkoutSession = {
-      id: 'combined-' + selectedDate.getTime(),
-      title: `${format(selectedDate, 'MM/dd')} 訓練課表`,
-      startTime: selectedDate.getTime(),
-      exercises: dailyStats.totalExercises
-    };
-    
-    onSaveAsRoutine(combinedSession);
-  };
-
   const muscleGroupsList: MuscleGroup[] = ['chest', 'arms', 'back', 'core', 'quads', 'glutes', 'shoulders', 'fullbody'];
 
   const volumeAnalysis = useMemo(() => {
@@ -256,60 +243,111 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
               <p className="text-[12px] font-black uppercase tracking-[0.3em] text-black">這天沒有訓練紀錄</p>
             </motion.div>
           ) : (
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              style={{ backgroundColor: lightTheme.bg }}
-              className="rounded-[44px] p-8 border border-black/5 space-y-7 shadow-xl relative overflow-hidden group"
-            >
-              <div className="flex justify-between items-start">
-                <div className="space-y-2">
-                  <h4 style={{ color: lightTheme.text }} className="text-xl font-black uppercase leading-tight pr-3">當日總訓練</h4>
-                  <div className="flex flex-wrap items-center gap-3 mt-2">
-                    <span style={{ backgroundColor: lightTheme.card, color: lightTheme.text }} className="flex items-center gap-2 border border-black/5 px-3 py-1.5 rounded-xl text-sm font-black shadow-inner">
-                      <Timer className="w-3.5 h-3.5 text-black" /> {dailyStats.totalMinutes} 分鐘
-                    </span>
-                    <span style={{ backgroundColor: lightTheme.card, color: '#000000' }} className="border border-black/5 px-3 py-1.5 rounded-xl text-sm font-black text-black">
-                      {dailyStats.totalExercises.length} 項動作
-                    </span>
-                  </div>
+            <div className="space-y-4">
+              {filteredHistory.length > 1 && (
+                <div className="px-3 flex items-center justify-between text-xs text-slate-500">
+                  <span>當日共 {filteredHistory.length} 次訓練</span>
+                  <span className="tabular-nums">
+                    總計 {dailyStats.totalMinutes} 分鐘 · {dailyStats.totalExercises.length} 項動作
+                  </span>
                 </div>
-                <div style={{ backgroundColor: lightTheme.accent }} className="w-14 h-14 rounded-2xl flex items-center justify-center text-black shadow-lg">
-                   <Activity className="w-7 h-7" />
-                </div>
-              </div>
+              )}
 
-              <div className="space-y-7">
-                {filteredHistory.map((session) => (
-                  <div key={session.id} className="space-y-4">
-                    <div className="flex items-center px-2">
-                       <span className="text-[10px] font-black text-black uppercase tracking-widest">
-                         {format(new Date(session.startTime), 'HH:mm')} 開始
-                       </span>
+              {filteredHistory.map((session, sessIdx) => {
+                const beginTime = session.timerStartedAt || session.startTime;
+                const doneTime = session.endTime || session.startTime;
+                const sessionMins = Math.max(0, Math.round((doneTime - beginTime) / 60000));
+                const completedSetsCount = session.exercises.reduce(
+                  (acc, ex) => acc + ex.sets.filter(s => s.completed).length,
+                  0
+                );
+                const sessionVolume = Math.round(
+                  session.exercises.reduce(
+                    (acc, ex) => acc + ex.sets.reduce((sAcc, s) => sAcc + (s.completed ? (s.weight || 0) * (s.reps || 0) : 0), 0),
+                    0
+                  )
+                );
+
+                return (
+                  <motion.div
+                    key={session.id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    style={{ backgroundColor: lightTheme.bg }}
+                    className="rounded-[32px] p-5 sm:p-6 border border-black/8 space-y-5 shadow-md relative overflow-hidden"
+                  >
+                    {/* 單次訓練標頭 */}
+                    <div className="flex justify-between items-start gap-3">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500">
+                          <span className="tabular-nums">
+                            {format(new Date(session.startTime), 'HH:mm')}
+                            {session.endTime && session.endTime > session.startTime
+                              ? ` – ${format(new Date(session.endTime), 'HH:mm')}`
+                              : ''}
+                          </span>
+                          {filteredHistory.length > 1 && (
+                            <>
+                              <span>·</span>
+                              <span>第 {filteredHistory.length - sessIdx} 次訓練</span>
+                            </>
+                          )}
+                        </div>
+                        <h4 style={{ color: lightTheme.text }} className="text-lg sm:text-xl font-black leading-tight truncate">
+                          {session.title || `${format(new Date(session.startTime), 'MM/dd')} 訓練`}
+                        </h4>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 pt-0.5 tabular-nums">
+                          <span className="inline-flex items-center gap-1">
+                            <Timer className="w-3.5 h-3.5 text-slate-800" />
+                            {sessionMins} 分鐘
+                          </span>
+                          <span>·</span>
+                          <span>{session.exercises.length} 項動作</span>
+                          <span>·</span>
+                          <span>{completedSetsCount} 組</span>
+                          {sessionVolume > 0 && (
+                            <>
+                              <span>·</span>
+                              <span>{sessionVolume.toLocaleString()} kg</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSession(session.id)}
+                        className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 flex items-center justify-center transition-colors active:scale-95 shrink-0"
+                        title="刪除此訓練紀錄"
+                        aria-label="刪除此訓練紀錄"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                    <div className="space-y-3.5">
+
+                    {/* 本次訓練的動作清單 */}
+                    <div className="space-y-3">
                       {session.exercises.map(ex => (
                         <div key={ex.id} style={{ backgroundColor: lightTheme.card }} className="p-3.5 sm:p-4 rounded-[22px] border border-black/5 shadow-xs space-y-3 relative overflow-hidden group">
                           {/* 刪除確認遮罩 */}
                           <AnimatePresence>
                             {confirmDelete?.exerciseId === ex.id && (
-                              <motion.div 
+                              <motion.div
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
                                 className="absolute inset-0 z-[110] bg-red-600/95 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center rounded-[22px]"
                               >
-                                <p className="text-white font-black text-base sm:text-lg mb-3 uppercase tracking-tight">確定要刪除此動作？</p>
+                                <p className="text-white font-black text-base sm:text-lg mb-3 tracking-tight">確定要刪除此動作？</p>
                                 <div className="flex gap-2.5 w-full max-w-[280px]">
-                                  <button 
+                                  <button
                                     onClick={() => executeDeleteExercise(session.id, ex.id)}
-                                    className="flex-1 bg-white text-red-600 py-2 sm:py-2.5 rounded-xl font-black uppercase text-xs sm:text-sm active:scale-95 transition-all shadow-sm"
+                                    className="flex-1 bg-white text-red-600 py-2.5 rounded-xl font-black text-xs sm:text-sm active:scale-95 transition-all shadow-sm"
                                   >
                                     確認刪除
                                   </button>
-                                  <button 
+                                  <button
                                     onClick={() => setConfirmDelete(null)}
-                                    className="flex-1 bg-black/30 text-white py-2 sm:py-2.5 rounded-xl font-black uppercase text-xs sm:text-sm active:scale-95 transition-all"
+                                    className="flex-1 bg-black/30 text-white py-2.5 rounded-xl font-black text-xs sm:text-sm active:scale-95 transition-all"
                                   >
                                     取消
                                   </button>
@@ -318,30 +356,30 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
                             )}
                           </AnimatePresence>
 
-                          {/* 動作卡片右上角紅色垃圾桶（更深紅色、清晰醒目） */}
-                          <button 
+                          {/* 動作卡片右上角刪除鈕 */}
+                          <button
                             type="button"
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
                               setConfirmDelete({ sessionId: session.id, exerciseId: ex.id });
                             }}
-                            className="absolute top-2.5 right-2.5 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center text-red-600 hover:text-red-700 active:scale-75 transition-all z-[100] cursor-pointer bg-red-100 hover:bg-red-200/90 rounded-full border border-red-200 shadow-xs"
+                            className="absolute top-2.5 right-2.5 w-9 h-9 flex items-center justify-center text-red-600 hover:text-red-700 active:scale-90 transition-all z-[100] cursor-pointer bg-red-50 hover:bg-red-100 rounded-xl border border-red-200/80"
                             title="刪除此動作"
                           >
                             <Trash2 className="w-4 h-4 stroke-[2.3]" />
                           </button>
-                          
-                          {/* 動作名稱與縮圖（與主頁動作清單保持一致的 ExerciseSmallGif 與圓角尺寸規格） */}
-                          <div className="flex items-center gap-3.5 pr-8">
-                            <div 
-                              style={{ 
-                                width: '54px', 
-                                height: '54px', 
-                                minWidth: '54px', 
-                                minHeight: '54px', 
-                                maxWidth: '54px', 
-                                maxHeight: '54px',
+
+                          {/* 動作名稱與縮圖 */}
+                          <div className="flex items-center gap-3.5 pr-10">
+                            <div
+                              style={{
+                                width: '52px',
+                                height: '52px',
+                                minWidth: '52px',
+                                minHeight: '52px',
+                                maxWidth: '52px',
+                                maxHeight: '52px',
                                 flexShrink: 0,
                                 borderRadius: '14px',
                                 overflow: 'hidden'
@@ -351,33 +389,33 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
                               <ExerciseSmallGif name={ex.name} />
                             </div>
                             <div className="flex-1 min-w-0">
-                              <span style={{ color: lightTheme.text }} className="text-[16px] font-black uppercase tracking-tight leading-snug py-0.5 block truncate">
+                              <span style={{ color: lightTheme.text }} className="text-[16px] font-black tracking-tight leading-snug py-0.5 block truncate">
                                 {ex.name}
                               </span>
-                              <div className="text-[11px] font-black text-black uppercase tracking-wider mt-0.5">
-                                {getMuscleGroupDisplay(ex.muscleGroup).cn} • {ex.sets.length} 組
+                              <div className="text-[11px] font-bold text-slate-500 mt-0.5">
+                                {getMuscleGroupDisplay(ex.muscleGroup).cn} · {ex.sets.length} 組
                               </div>
                             </div>
                           </div>
-                          
-                          {/* 各組數據列表（#1 改為黑色、間距收斂） */}
+
+                          {/* 各組數據列表（統一使用 kg 與 次） */}
                           <div className="grid grid-cols-1 gap-1.5">
                             {ex.sets.map((set, sIdx) => (
-                              <div key={set.id} className="flex items-center justify-between py-1.5 px-3 bg-white/60 rounded-xl border border-black/[0.03]">
+                              <div key={set.id} className="flex items-center justify-between py-2 px-3 bg-white/75 rounded-xl border border-black/[0.04] tabular-nums">
                                 <div className="flex items-center gap-2.5">
-                                  <span className="text-[12px] font-black text-black w-6 shrink-0">#{sIdx + 1}</span>
-                                  <div className="flex items-center gap-1">
+                                  <span className="text-xs font-black text-slate-500 w-6 shrink-0">#{sIdx + 1}</span>
+                                  <div className="flex items-baseline gap-1">
                                     <span style={{ color: lightTheme.text }} className="text-base font-black">{set.weight}</span>
-                                    <span className="text-[10px] font-black text-black uppercase">kg</span>
+                                    <span className="text-[11px] text-slate-500">kg</span>
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-3">
-                                  <div className="flex items-center gap-1">
+                                  <div className="flex items-baseline gap-1">
                                     <span style={{ color: lightTheme.text }} className="text-base font-black">{set.reps}</span>
-                                    <span className="text-[10px] font-black text-black uppercase">reps</span>
+                                    <span className="text-[11px] text-slate-500">次</span>
                                   </div>
-                                  <div className={`w-5 h-5 rounded-md flex items-center justify-center ${set.completed ? 'bg-[#CCFF00] text-black' : 'bg-slate-100 text-slate-300'}`}>
-                                    <Check className="w-3 h-3 stroke-[3.5]" />
+                                  <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${set.completed ? 'bg-[#CCFF00] text-black' : 'bg-slate-100 text-slate-300'}`}>
+                                    <Check className="w-3.5 h-3.5 stroke-[3]" />
                                   </div>
                                 </div>
                               </div>
@@ -386,18 +424,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
                         </div>
                       ))}
                     </div>
-                  </div>
-                ))}
-              </div>
 
-              <button 
-                onClick={handleSaveDayAsRoutine}
-                style={{ backgroundColor: lightTheme.accent }}
-                className="w-full py-6 text-black font-black rounded-3xl text-sm uppercase flex items-center justify-center gap-3.5 active:scale-[0.98] transition-all shadow-md"
-              >
-                <Save className="w-5 h-5" /> 存為自訂課表
-              </button>
-            </motion.div>
+                    <button
+                      type="button"
+                      onClick={() => onSaveAsRoutine(session)}
+                      style={{ backgroundColor: lightTheme.accent }}
+                      className="w-full h-12 text-black font-black rounded-2xl text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm"
+                    >
+                      <Save className="w-4 h-4" /> 將本次訓練存為課表
+                    </button>
+                  </motion.div>
+                );
+              })}
+            </div>
           )}
         </AnimatePresence>
       </div>

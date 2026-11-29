@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Timer, X, RotateCcw, Zap, Play, Pause, SlidersHorizontal } from 'lucide-react';
+import { Timer, X, RotateCcw, Play, Pause, SlidersHorizontal, ChevronDown, Minus, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { lightTheme } from '../themeStyles';
 import { triggerHapticSelection, triggerHapticSuccess } from '../utils/feedback';
 
 interface RestTimerProps {
@@ -20,16 +19,11 @@ interface WheelColumnProps {
   label: string;
 }
 
-/**
- * iOS 風格滾輪單列組件
- * 支援 touch-pan-y、scroll-snap、慣性滑動與點選即時置中
- */
 const WheelColumn: React.FC<WheelColumnProps> = ({ items, selectedValue, onValueChange, label }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isProgrammaticScrollRef = useRef(false);
   const scrollTimeoutRef = useRef<number | null>(null);
 
-  // 當外部 selectedValue 改變時（例如點擊快速預設按鈕），平滑捲動至目標位置
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -44,7 +38,6 @@ const WheelColumn: React.FC<WheelColumnProps> = ({ items, selectedValue, onValue
     }
   }, [selectedValue]);
 
-  // 初次掛載時瞬間定位至當前數值
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -77,7 +70,7 @@ const WheelColumn: React.FC<WheelColumnProps> = ({ items, selectedValue, onValue
 
   return (
     <div className="relative flex-1 h-[132px] overflow-hidden select-none">
-      <div 
+      <div
         ref={containerRef}
         onScroll={handleScroll}
         style={{
@@ -99,13 +92,13 @@ const WheelColumn: React.FC<WheelColumnProps> = ({ items, selectedValue, onValue
                 scrollSnapStop: 'always'
               }}
               className={`flex items-center justify-center cursor-pointer transition-all duration-150 ${
-                isSelected 
-                  ? 'text-black font-black text-2xl scale-110' 
+                isSelected
+                  ? 'text-black font-black text-2xl scale-110'
                   : 'text-black/30 font-bold text-lg scale-90 hover:text-black/60'
               }`}
             >
               <span className="tabular-nums">{num.toString().padStart(2, '0')}</span>
-              <span className={`text-[10px] font-black uppercase ml-1 transition-opacity ${isSelected ? 'text-black/70' : 'text-black/20'}`}>
+              <span className={`text-[10px] font-black ml-1 transition-opacity ${isSelected ? 'text-black/70' : 'text-black/20'}`}>
                 {label}
               </span>
             </div>
@@ -120,9 +113,8 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
   const [timeLeft, setTimeLeft] = useState(initialSeconds);
   const [configSeconds, setConfigSeconds] = useState(initialSeconds);
   const [isPaused, setIsPaused] = useState(false);
-  const [viewMode, setViewMode] = useState<'countdown' | 'picker'>('countdown');
+  const [isExpanded, setIsExpanded] = useState(false);
 
-  // 滾輪選取值（分鐘與秒鐘，0~59）
   const [selectedMinutes, setSelectedMinutes] = useState(() => Math.floor(initialSeconds / 60));
   const [selectedSeconds, setSelectedSeconds] = useState(() => initialSeconds % 60);
 
@@ -149,7 +141,6 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
     }
   }, []);
 
-  // 當 initialSeconds 改變或組件打開時同步狀態
   useEffect(() => {
     if (active) {
       setTimeLeft(initialSeconds);
@@ -157,7 +148,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
       setSelectedMinutes(Math.floor(initialSeconds / 60));
       setSelectedSeconds(initialSeconds % 60);
       setIsPaused(false);
-      setViewMode('countdown');
+      setIsExpanded(false);
       targetTimeRef.current = Date.now() + (initialSeconds * 1000);
       notificationSentRef.current = false;
       cancelNativeNotification();
@@ -173,17 +164,16 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
         navigator.vibrate([500, 150, 500, 150, 300]);
       }
     } catch (e) {
-      console.debug("Vibrate error", e);
+      console.debug('Vibrate error', e);
     }
   }, []);
 
-  // 倒數計時核心邏輯
   useEffect(() => {
-    if (!active) { 
-      targetTimeRef.current = null; 
-      notificationSentRef.current = false; 
+    if (!active) {
+      targetTimeRef.current = null;
+      notificationSentRef.current = false;
       cancelNativeNotification();
-      return; 
+      return;
     }
 
     if (isPaused) {
@@ -195,17 +185,15 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
       const now = Date.now();
       const diff = Math.max(0, Math.ceil((targetTimeRef.current - now) / 1000));
       setTimeLeft(diff);
-      if (diff <= 0) { 
-        handleTimerEnd(); 
+      if (diff <= 0) {
+        handleTimerEnd();
       }
     };
 
-    const interval = setInterval(updateTimer, 1000);
+    const interval = setInterval(updateTimer, 500);
     updateTimer();
     return () => clearInterval(interval);
   }, [active, isPaused, handleTimerEnd, cancelNativeNotification]);
-
-  if (!active) return null;
 
   const formatTime = (s: number) => {
     const m = Math.floor(s / 60);
@@ -213,24 +201,28 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
     return `${m.toString().padStart(2, '0')}:${rs.toString().padStart(2, '0')}`;
   };
 
-  // 當前滾輪選取的總秒數
   const currentWheelTotalSeconds = selectedMinutes * 60 + selectedSeconds;
+  const progressPct = configSeconds > 0 ? Math.max(0, Math.min(100, (timeLeft / configSeconds) * 100)) : 0;
 
-  // 快速選項點選（在滾輪選擇器模式中）
-  const handleQuickSelectInPicker = (s: number) => {
-    const m = Math.floor(s / 60);
-    const sec = s % 60;
-    setSelectedMinutes(m);
-    setSelectedSeconds(sec);
+  const adjustTimeByDelta = (delta: number) => {
+    const next = Math.max(5, timeLeft + delta);
+    const nextConfig = Math.max(configSeconds, next);
+    setTimeLeft(next);
+    setConfigSeconds(nextConfig);
+    setSelectedMinutes(Math.floor(next / 60));
+    setSelectedSeconds(next % 60);
+    if (!isPaused) {
+      targetTimeRef.current = Date.now() + next * 1000;
+      notificationSentRef.current = false;
+      cancelNativeNotification();
+      scheduleNativeNotification(next);
+    }
     triggerHapticSelection();
   };
 
-  // 快速選項點選（在倒數模式中）
-  const handleQuickSelectInCountdown = (s: number) => {
-    const m = Math.floor(s / 60);
-    const sec = s % 60;
-    setSelectedMinutes(m);
-    setSelectedSeconds(sec);
+  const handleQuickSelect = (s: number) => {
+    setSelectedMinutes(Math.floor(s / 60));
+    setSelectedSeconds(s % 60);
     setConfigSeconds(s);
     setTimeLeft(s);
     setIsPaused(false);
@@ -241,39 +233,24 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
     triggerHapticSuccess();
   };
 
-  // 開始自訂時間倒數
-  const handleStartCountdown = () => {
-    if (currentWheelTotalSeconds <= 0) {
-      alert('請設定大於 0 秒的休息時間');
-      return;
-    }
-    setConfigSeconds(currentWheelTotalSeconds);
-    setTimeLeft(currentWheelTotalSeconds);
-    targetTimeRef.current = Date.now() + (currentWheelTotalSeconds * 1000);
-    notificationSentRef.current = false;
-    setIsPaused(false);
-    cancelNativeNotification();
-    scheduleNativeNotification(currentWheelTotalSeconds);
-    setViewMode('countdown');
-    triggerHapticSuccess();
+  const handleApplyWheel = () => {
+    if (currentWheelTotalSeconds <= 0) return;
+    handleQuickSelect(currentWheelTotalSeconds);
+    setIsExpanded(false);
   };
 
-  // 暫停或繼續
   const handleTogglePause = () => {
     if (isPaused) {
-      // 繼續
       targetTimeRef.current = Date.now() + (timeLeft * 1000);
       scheduleNativeNotification(timeLeft);
       setIsPaused(false);
     } else {
-      // 暫停
       cancelNativeNotification();
       setIsPaused(true);
     }
     triggerHapticSuccess();
   };
 
-  // 重新開始當前配置時間
   const handleRestart = () => {
     setTimeLeft(configSeconds);
     targetTimeRef.current = Date.now() + (configSeconds * 1000);
@@ -284,204 +261,210 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
     triggerHapticSuccess();
   };
 
-  // 結束休息
-  const handleReady = () => {
+  const handleClose = () => {
     cancelNativeNotification();
+    setIsExpanded(false);
     onClose();
     triggerHapticSuccess();
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 bg-black/40 backdrop-blur-sm">
-      <motion.div 
-        initial={{ scale: 0.9, opacity: 0 }} 
-        animate={{ scale: 1, opacity: 1 }} 
-        exit={{ scale: 0.9, opacity: 0 }} 
-        style={{ backgroundColor: lightTheme.bg }} 
-        className="w-full max-w-xs rounded-[40px] p-6 sm:p-7 border border-black/5 shadow-2xl relative overflow-hidden"
-      >
-        <div className="flex flex-col items-center">
-          {/* 頂部圖標與模式切換標籤 */}
-          <div className="flex items-center justify-center gap-2 mb-3">
-            <div style={{ backgroundColor: lightTheme.card }} className="p-2 rounded-xl border border-black/5 shadow-inner">
-              <Timer className={`w-5 h-5 text-black ${!isPaused && timeLeft > 0 && viewMode === 'countdown' ? 'animate-pulse' : ''}`} />
-            </div>
-            <h3 className="text-[12px] font-black uppercase tracking-wider text-black">
-              {viewMode === 'countdown' ? (isPaused ? '組間休息 (已暫停)' : '組間休息中') : '設定休息時間'}
-            </h3>
-          </div>
-
-          {/* 分段模式切換按鈕 */}
-          <div className="flex bg-black/5 p-1 rounded-2xl mb-5 w-full">
-            <button 
-              onClick={() => {
-                setViewMode('countdown');
-                triggerHapticSelection();
-              }}
-              className={`flex-1 py-1.5 rounded-xl text-[11px] font-black transition-all ${
-                viewMode === 'countdown' 
-                  ? 'bg-white text-black shadow-xs' 
-                  : 'text-black/50 hover:text-black'
-              }`}
-            >
-              倒數中 ({formatTime(timeLeft)})
-            </button>
-            <button 
-              onClick={() => {
-                setViewMode('picker');
-                triggerHapticSelection();
-              }}
-              className={`flex-1 py-1.5 rounded-xl text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
-                viewMode === 'picker' 
-                  ? 'bg-white text-black shadow-xs' 
-                  : 'text-black/50 hover:text-black'
-              }`}
-            >
-              <SlidersHorizontal className="w-3 h-3 stroke-[2.5]" />
-              滾輪設定
-            </button>
-          </div>
-
-          {/* 視圖 A：倒數計時視圖 */}
-          {viewMode === 'countdown' && (
-            <div className="w-full flex flex-col items-center">
-              {/* 大倒數時間顯示（點擊亦可切換至滾輪自訂模式） */}
-              <button 
-                onClick={() => {
-                  setViewMode('picker');
-                  triggerHapticSelection();
-                }}
-                title="點擊切換滾輪調整時間"
-                className="group relative my-2 text-center select-none active:scale-95 transition-transform"
-              >
-                <div style={{ color: lightTheme.text }} className="text-6xl sm:text-7xl font-bold font-sans tabular-nums tracking-tight">
-                  {formatTime(timeLeft)}
-                </div>
-                <div className="text-[10px] font-black text-black/40 uppercase tracking-widest mt-1 group-hover:text-black/70 transition-colors">
-                  點擊以自訂時間
-                </div>
-              </button>
-
-              {/* 快速選項（倒數模式下） */}
-              <div className="grid grid-cols-4 gap-2 w-full mt-4 mb-6">
-                {PRESET_OPTIONS.map(s => (
-                  <button 
-                    key={s} 
-                    onClick={() => handleQuickSelectInCountdown(s)} 
-                    className={`py-2 rounded-xl text-[11px] font-black transition-all border ${
-                      configSeconds === s 
-                        ? 'bg-black text-white border-black' 
-                        : 'bg-slate-50 text-slate-400 border-black/5 hover:text-black hover:bg-slate-100 shadow-inner'
-                    }`}
-                  >
-                    {s}S
-                  </button>
-                ))}
-              </div>
-
-              {/* 操作按鈕組 */}
-              <div className="flex space-x-2.5 w-full">
-                <button 
-                  onClick={handleRestart} 
-                  title="重新計時" 
-                  style={{ backgroundColor: '#000000' }} 
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center text-white active:scale-95 transition-all shadow-sm shrink-0"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
-
-                <button 
-                  onClick={handleTogglePause} 
-                  title={isPaused ? "繼續倒數" : "暫停倒數"}
-                  style={{ backgroundColor: lightTheme.card }} 
-                  className="w-12 h-12 rounded-2xl border border-black/10 flex items-center justify-center text-black active:scale-95 transition-all shadow-sm shrink-0"
-                >
-                  {isPaused ? <Play className="w-4 h-4 fill-current ml-0.5" /> : <Pause className="w-4 h-4 fill-current" />}
-                </button>
-
-                <button 
-                  onClick={handleReady} 
-                  style={{ backgroundColor: lightTheme.accent }} 
-                  className="flex-1 text-black font-black py-3 rounded-2xl active:scale-95 transition-all uppercase text-[13px] tracking-tight flex items-center justify-center gap-1.5 shadow-md shadow-[#CCFF00]/10"
-                >
-                  <Zap className="w-4 h-4 fill-current" />
-                  <span>我準備好了</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* 視圖 B：iOS 原生時鐘風格滾輪時間選擇器 */}
-          {viewMode === 'picker' && (
-            <div className="w-full flex flex-col items-center">
-              {/* 雙欄獨立滾輪容器（分鐘 : 秒鐘） */}
-              <div className="relative w-full h-[132px] flex items-center justify-center bg-slate-50/80 rounded-2xl border border-black/5 overflow-hidden my-2 px-3">
-                {/* 中央選取標示高光橫條 */}
-                <div className="absolute left-2 right-2 top-[44px] h-[44px] bg-black/5 rounded-xl border border-black/5 pointer-events-none" />
-                
-                {/* 分鐘滾輪 */}
-                <WheelColumn 
-                  items={Array.from({ length: 60 }, (_, i) => i)} 
-                  selectedValue={selectedMinutes} 
-                  onValueChange={setSelectedMinutes} 
-                  label="分" 
-                />
-
-                {/* 冒號分隔 */}
-                <div className="z-10 text-2xl font-black text-black px-1 pb-1 select-none pointer-events-none">:</div>
-
-                {/* 秒鐘滾輪 */}
-                <WheelColumn 
-                  items={Array.from({ length: 60 }, (_, i) => i)} 
-                  selectedValue={selectedSeconds} 
-                  onValueChange={setSelectedSeconds} 
-                  label="秒" 
-                />
-              </div>
-
-              {/* 快速選項（與滾輪即時雙向連動） */}
-              <div className="grid grid-cols-4 gap-2 w-full mt-3 mb-6">
-                {PRESET_OPTIONS.map(s => {
-                  const isMatching = currentWheelTotalSeconds === s;
-                  return (
-                    <button 
-                      key={s} 
-                      onClick={() => handleQuickSelectInPicker(s)} 
-                      className={`py-2 rounded-xl text-[11px] font-black transition-all border ${
-                        isMatching 
-                          ? 'bg-black text-white border-black' 
-                          : 'bg-slate-50 text-slate-400 border-black/5 hover:text-black hover:bg-slate-100 shadow-inner'
-                      }`}
-                    >
-                      {s}S
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* 底部開始倒數按鈕 */}
-              <div className="flex space-x-2.5 w-full">
-                <button 
-                  onClick={handleStartCountdown} 
-                  style={{ backgroundColor: lightTheme.accent }} 
-                  className="flex-1 text-black font-black py-3.5 rounded-2xl active:scale-95 transition-all uppercase text-[14px] tracking-tight flex items-center justify-center gap-2 shadow-lg shadow-[#CCFF00]/15"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>開始倒數 ({formatTime(currentWheelTotalSeconds)})</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 右上角關閉按鈕 */}
-        <button 
-          onClick={() => { cancelNativeNotification(); onClose(); }} 
-          className="absolute top-5 right-5 text-slate-300 hover:text-slate-500 p-2 transition-colors active:scale-90"
+    <AnimatePresence>
+      {active && (
+        <motion.div
+          key="rest-timer-bar"
+          initial={{ y: 90, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 90, opacity: 0 }}
+          transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 74px)' }}
+          className="fixed left-0 right-0 max-w-md mx-auto px-3 z-[80] pointer-events-none"
         >
-          <X className="w-5 h-5 stroke-[2.5]" />
-        </button>
-      </motion.div>
-    </div>
+          <div className="pointer-events-auto bg-white rounded-[24px] border border-black/15 shadow-[0_12px_36px_rgba(0,0,0,0.16)] overflow-hidden">
+            {/* 頂部剩餘進度條 */}
+            <div className="h-1.5 w-full bg-slate-100 overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${timeLeft === 0 ? 'bg-[#82CC00]' : 'bg-[#CCFF00]'}`}
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+
+            {/* 可展開的自訂時間面板（不遮擋主畫面上半部） */}
+            <AnimatePresence initial={false}>
+              {isExpanded && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="overflow-hidden border-b border-black/8 bg-slate-50/70"
+                >
+                  <div className="p-3.5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-slate-900">調整組間休息時間</span>
+                      <button
+                        type="button"
+                        onClick={() => setIsExpanded(false)}
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-black/10 text-xs font-black text-slate-700 active:scale-95"
+                      >
+                        <ChevronDown className="w-3.5 h-3.5" />
+                        <span>收合</span>
+                      </button>
+                    </div>
+
+                    {/* 快速預設選項 */}
+                    <div className="grid grid-cols-4 gap-2">
+                      {PRESET_OPTIONS.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => {
+                            handleQuickSelect(s);
+                            setIsExpanded(false);
+                          }}
+                          className={`h-10 rounded-xl text-xs font-black transition-all border ${
+                            configSeconds === s
+                              ? 'bg-black text-[#CCFF00] border-black'
+                              : 'bg-white text-slate-700 border-black/10 hover:border-black/30'
+                          }`}
+                        >
+                          {s} 秒
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* iOS 滾輪微調 */}
+                    <div className="relative w-full h-[132px] flex items-center justify-center bg-white rounded-2xl border border-black/10 overflow-hidden px-3">
+                      <div className="absolute left-2 right-2 top-[44px] h-[44px] bg-black/5 rounded-xl border border-black/5 pointer-events-none" />
+                      <WheelColumn
+                        items={Array.from({ length: 60 }, (_, i) => i)}
+                        selectedValue={selectedMinutes}
+                        onValueChange={setSelectedMinutes}
+                        label="分"
+                      />
+                      <div className="z-10 text-xl font-black text-black px-1 pb-1 select-none pointer-events-none">:</div>
+                      <WheelColumn
+                        items={Array.from({ length: 60 }, (_, i) => i)}
+                        selectedValue={selectedSeconds}
+                        onValueChange={setSelectedSeconds}
+                        label="秒"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleApplyWheel}
+                      className="w-full h-11 rounded-xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>套用並開始倒數（{formatTime(currentWheelTotalSeconds)}）</span>
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* 常駐不擋畫面的底部計時條 */}
+            <div className="px-3 py-2.5 flex items-center justify-between gap-2">
+              {/* 左側：倒數時間 + ±15秒微調 */}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsExpanded((v) => !v);
+                    triggerHapticSelection();
+                  }}
+                  className="flex items-center gap-2 px-1.5 py-1 rounded-xl hover:bg-slate-100 active:scale-95 transition-all min-h-[44px]"
+                  title="點擊調整休息秒數"
+                >
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${timeLeft === 0 ? 'bg-[#CCFF00] text-black' : 'bg-slate-100 text-slate-900'}`}>
+                    <Timer className={`w-4 h-4 ${!isPaused && timeLeft > 0 ? 'animate-pulse' : ''}`} />
+                  </div>
+                  <div className="text-left">
+                    <div className="text-[10px] font-bold text-slate-500 leading-none flex items-center gap-1">
+                      <span>{timeLeft === 0 ? '休息結束' : isPaused ? '已暫停' : '組間休息'}</span>
+                      <SlidersHorizontal className="w-2.5 h-2.5 text-slate-400" />
+                    </div>
+                    <div className="text-xl font-black text-slate-900 tabular-nums leading-tight mt-0.5">
+                      {formatTime(timeLeft)}
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              {/* 右側：明確標示文字的控制鈕（暫停/繼續為主、重設為次、關閉清楚可點） */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {/* 主要控制：暫停 / 繼續 */}
+                <button
+                  type="button"
+                  onClick={handleTogglePause}
+                  className="h-11 px-3 rounded-xl bg-black hover:bg-neutral-800 text-white text-xs font-black flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-xs"
+                >
+                  {isPaused ? (
+                    <>
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>繼續</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="w-3.5 h-3.5 fill-current" />
+                      <span>暫停</span>
+                    </>
+                  )}
+                </button>
+
+                {/* 次要控制：重設 */}
+                <button
+                  type="button"
+                  onClick={handleRestart}
+                  className="h-11 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-black/10 text-slate-800 text-xs font-black flex items-center justify-center gap-1 active:scale-95 transition-all"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>重設</span>
+                </button>
+
+                {/* 關閉／跳過休息（清楚對比、44px 熱區） */}
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label="結束休息"
+                  title="結束休息"
+                  className="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 border border-black/10 text-slate-900 flex items-center justify-center active:scale-95 transition-all"
+                >
+                  <X className="w-5 h-5 stroke-[2.5]" />
+                </button>
+              </div>
+            </div>
+
+            {/* 快捷微調列（±15 秒 & 自訂秒數） */}
+            <div className="flex items-center justify-between gap-1.5 px-3 pb-2.5 pt-0">
+              <button
+                type="button"
+                onClick={() => adjustTimeByDelta(-15)}
+                className="flex-1 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700 flex items-center justify-center gap-0.5 active:scale-95 transition-all"
+              >
+                <Minus className="w-3.5 h-3.5" /> 15秒
+              </button>
+              <button
+                type="button"
+                onClick={() => adjustTimeByDelta(15)}
+                className="flex-1 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700 flex items-center justify-center gap-0.5 active:scale-95 transition-all"
+              >
+                <Plus className="w-3.5 h-3.5" /> 15秒
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsExpanded((v) => !v)}
+                className={`flex-1 h-9 rounded-xl text-xs font-black flex items-center justify-center gap-1 active:scale-95 transition-all ${
+                  isExpanded ? 'bg-black text-[#CCFF00]' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" /> {isExpanded ? '收合設定' : '調整秒數'}
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

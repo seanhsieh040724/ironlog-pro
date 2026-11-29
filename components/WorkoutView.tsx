@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useContext, useEffect, useRef, useLayoutEffect, useCallback } from 'react';
 import { WorkoutSession, ExerciseEntry, SetEntry, MuscleGroup } from '../types';
 import { 
-  Plus, Trash2, Search, Save, PlusCircle, 
-  Check, MinusCircle, Target, Sparkles, ChevronRight, ChevronLeft, Loader2, AlertCircle, BookOpen, PlusSquare, Play, Timer,
-  ChevronUp, ChevronDown, Pause, RotateCcw, TrendingUp
+  Plus, Minus, Trash2, Search, Save, PlusCircle, 
+  Check, Target, ChevronRight, ChevronLeft, BookOpen, PlusSquare, Play, Timer,
+  Pause, RotateCcw, TrendingUp, LayoutGrid, X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ExerciseSmallGif } from './ExerciseSmallGif';
@@ -11,7 +11,7 @@ import { ExerciseGifDisplay } from './ExerciseGifDisplay';
 import { ExercisePrChart } from './ExercisePrChart';
 import { getMuscleGroup, getMuscleGroupDisplay, getExerciseMethod, EXERCISE_MEDIA_ALIASES } from '../utils/fitnessMath';
 import { AppContext } from '../App';
-import { lightTheme, CardStyle, TextStyle, InputStyle, ActionButtonStyle } from '../themeStyles';
+import { lightTheme } from '../themeStyles';
 
 export const formatWorkoutDuration = (ms: number): string => {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -38,7 +38,10 @@ export const EXERCISE_DATABASE = Object.values(ORGANIZED_EXERCISES).flat();
 interface WorkoutViewProps {
   session: WorkoutSession | null;
   onUpdate: (session: WorkoutSession) => void;
+  onStartWorkout: () => void;
+  onDiscardWorkout: () => void;
   onFinish: () => boolean | void;
+  onDetailOpenChange?: (isOpen: boolean) => void;
 }
 
 /**
@@ -69,12 +72,30 @@ export const resetWorkoutScrollPosition = () => {
   preservedWorkoutState.shouldRestore = false;
 };
 
-export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onFinish }) => {
+export const WorkoutView: React.FC<WorkoutViewProps> = ({
+  session,
+  onUpdate,
+  onStartWorkout,
+  onDiscardWorkout,
+  onFinish,
+  onDetailOpenChange
+}) => {
   const context = useContext(AppContext);
   const [activeExerciseId, setActiveExerciseId] = useState<string | null>(null);
   // 保留選定的肌群分類與搜尋字串，即使切換 tab 或重新渲染也不會被重置
   const [activeCategory, setActiveCategory] = useState<string>(preservedWorkoutState.activeCategory);
   const [searchTerm, setSearchTerm] = useState(preservedWorkoutState.searchTerm);
+
+  // 通知父層是否處於動作詳情模式（進入詳情時隱藏全域標頭以釋放垂直空間）
+  useEffect(() => {
+    onDetailOpenChange?.(Boolean(activeExerciseId));
+  }, [activeExerciseId, onDetailOpenChange]);
+
+  useEffect(() => {
+    return () => {
+      onDetailOpenChange?.(false);
+    };
+  }, [onDetailOpenChange]);
 
   // 運動計時器狀態計算
   const timerStatus: 'idle' | 'running' | 'paused' = session?.timerStatus || (session?.timerStartedAt ? 'running' : 'idle');
@@ -137,13 +158,14 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
       ?.exercises.find(e => e.name === currentDetailEx.name);
   }, [currentDetailEx?.name, context?.history]);
 
-  // 動作詳情分頁：'guide' (說明) | 'input' (錄入) | 'chart' (圖表)
+  // 動作詳情分頁：'guide' (說明) | 'input' (記錄) | 'chart' (圖表)
   const [detailTab, setDetailTab] = useState<'guide' | 'input' | 'chart'>('guide');
+  const nextDetailTabRef = useRef<'guide' | 'input' | 'chart'>('guide');
 
-  // 當使用者點進不同動作時，預設顯示「說明」分頁
+  // 當使用者點進不同動作時，依來源決定開啟「說明」或「記錄」分頁
   useEffect(() => {
     if (activeExerciseId) {
-      setDetailTab('guide');
+      setDetailTab(nextDetailTabRef.current);
     }
   }, [activeExerciseId]);
 
@@ -331,7 +353,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
     }
   }, [activeExerciseId, resetDetailScrollToTop]);
 
-  const addExercise = (name: string) => {
+  const addExercise = (name: string, openTab?: 'guide' | 'input' | 'chart') => {
     // 進入動作詳情前：立即擷取目前列表的實際捲動位置與目標動作
     const mainEl = document.querySelector('main');
     const mainTop = mainEl ? mainEl.scrollTop : 0;
@@ -342,11 +364,12 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
     preservedWorkoutState.activeCategory = activeCategory;
     preservedWorkoutState.searchTerm = searchTerm;
     preservedWorkoutState.lastExerciseName = name;
-    // 進入詳情頁時禁止 shouldRestore，確保詳情頁不被列表位置干擾
     preservedWorkoutState.shouldRestore = false;
 
-    // 立即將主容器置頂歸零
     resetDetailScrollToTop();
+
+    // 若訓練進行中，預設直接進入「記錄」分頁；未開始訓練瀏覽動作庫時先顯示「說明」
+    nextDetailTabRef.current = openTab || (session?.isActive ? 'input' : 'guide');
 
     // 若目前訓練階段已存在該動作，直接開啟既有卡片避免重複建立空白組數
     const existingEx = session?.exercises.find(e => e.name === name);
@@ -454,7 +477,45 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
 
   if (!session) return null;
 
+  const totalCompletedSets = session.exercises.reduce(
+    (sum, ex) => sum + ex.sets.filter(s => s.completed).length,
+    0
+  );
 
+  // 更新某組重量並選擇性套用到後方尚未完成的組數
+  const updateSetWeight = (exerciseId: string, setIndex: number, rawWeight: number) => {
+    const cleanWeight = Math.max(0, Math.round(rawWeight * 10) / 10);
+    onUpdate({
+      ...session,
+      exercises: session.exercises.map(ex => {
+        if (ex.id !== exerciseId) return ex;
+        return {
+          ...ex,
+          sets: ex.sets.map((s, i) => {
+            if (i === setIndex || (i > setIndex && !s.completed)) {
+              return { ...s, weight: cleanWeight };
+            }
+            return s;
+          })
+        };
+      })
+    });
+  };
+
+  // 更新某組次數
+  const updateSetReps = (exerciseId: string, setId: string, rawReps: number) => {
+    const cleanReps = Math.max(0, Math.round(rawReps));
+    onUpdate({
+      ...session,
+      exercises: session.exercises.map(ex => {
+        if (ex.id !== exerciseId) return ex;
+        return {
+          ...ex,
+          sets: ex.sets.map(s => s.id === setId ? { ...s, reps: cleanReps } : s)
+        };
+      })
+    });
+  };
 
   return (
     <div className="relative min-h-screen">
@@ -476,18 +537,186 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
             initial={{ opacity: 0, x: -20 }} 
             animate={{ opacity: 1, x: 0 }} 
             exit={{ opacity: 0, x: -20 }} 
-            className="space-y-6 pb-40"
+            className="space-y-5 pb-32"
           >
-            <div className="space-y-5 pt-2">
-              <div style={{ backgroundColor: lightTheme.card }} className="flex items-center gap-4 border border-black/5 rounded-2xl px-6 py-4 shadow-sm">
-                <Search className="w-5 h-5 text-black" />
+            {/* 一次訓練主操作卡片：未開始時顯示「開始訓練」，進行中顯示「本次訓練狀態」 */}
+            {!session.isActive ? (
+              <div className="bg-black text-white rounded-[28px] p-5 shadow-md space-y-4">
+                <div className="space-y-1">
+                  <div className="text-xs text-white/60 font-bold">今日訓練</div>
+                  <h2 className="text-xl font-black tracking-tight leading-snug">
+                    開始你的下一次訓練
+                  </h2>
+                  <p className="text-xs text-white/65 leading-relaxed">
+                    開始訓練後自動計時，隨時加入動作並記錄組數與組間休息。
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onStartWorkout}
+                    className="flex-1 h-12 rounded-2xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>開始訓練</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => context?.navigateTab?.('routines')}
+                    className="h-12 px-4 rounded-2xl bg-white/12 hover:bg-white/20 text-white font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer shrink-0"
+                  >
+                    <LayoutGrid className="w-4 h-4 text-[#CCFF00]" />
+                    <span>選課表</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white rounded-[28px] p-4 sm:p-5 border-2 border-black shadow-sm space-y-3.5">
+                {/* 進行中狀態列 */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-black text-[#CCFF00] flex items-center justify-center shrink-0">
+                      <Timer className={`w-5 h-5 ${timerStatus === 'running' ? 'animate-pulse' : ''}`} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-slate-500 leading-none truncate">
+                        {session.title || '訓練進行中'}
+                      </div>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-xl font-black text-slate-900 tabular-nums leading-none">
+                          {elapsedTime}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={timerStatus === 'running' ? pauseWorkoutTimer : (timerStatus === 'paused' ? resumeWorkoutTimer : startWorkoutTimer)}
+                          className="h-7 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-black text-slate-800 flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                        >
+                          {timerStatus === 'running' ? (
+                            <>
+                              <Pause className="w-3 h-3 fill-current" />
+                              <span>暫停</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>繼續</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const result = onFinish();
+                      if (result !== false) {
+                        preservedWorkoutState.shouldRestore = false;
+                        preservedWorkoutState.scrollMain = 0;
+                        preservedWorkoutState.scrollWindow = 0;
+                        preservedWorkoutState.lastExerciseName = '';
+                        setActiveExerciseId(null);
+                      }
+                    }}
+                    className="h-11 px-4 rounded-xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-xs flex items-center gap-1.5 active:scale-95 transition-all shadow-xs shrink-0 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4 stroke-[2.5]" />
+                    <span>結束訓練</span>
+                  </button>
+                </div>
+
+                {/* 本次訓練摘要與放棄按鈕 */}
+                <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
+                  <span className="tabular-nums">
+                    已加入 <strong className="text-slate-900">{session.exercises.length}</strong> 項動作 · 已完成 <strong className="text-slate-900">{totalCompletedSets}</strong> 組
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (totalCompletedSets === 0 || window.confirm('確定要放棄本次進行中的訓練嗎？未儲存的紀錄將會清除。')) {
+                        onDiscardWorkout();
+                      }
+                    }}
+                    className="text-xs text-slate-400 hover:text-red-600 font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                  >
+                    取消訓練
+                  </button>
+                </div>
+
+                {/* 本次訓練已加入的動作清單 */}
+                {session.exercises.length > 0 ? (
+                  <div className="space-y-2 pt-0.5">
+                    {session.exercises.map(ex => {
+                      const doneCount = ex.sets.filter(s => s.completed).length;
+                      return (
+                        <button
+                          key={ex.id}
+                          type="button"
+                          onClick={() => {
+                            nextDetailTabRef.current = 'input';
+                            setActiveExerciseId(ex.id);
+                          }}
+                          className="w-full p-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-black/5 flex items-center justify-between gap-3 active:scale-[0.99] transition-all text-left cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-11 h-11 rounded-xl overflow-hidden bg-white border border-black/5 shrink-0 flex items-center justify-center">
+                              <ExerciseSmallGif name={ex.name} />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-sm font-black text-slate-900 truncate">{ex.name}</div>
+                              <div className="text-xs text-slate-500 tabular-nums mt-0.5">
+                                已完成 {doneCount} / {ex.sets.length} 組
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 text-xs font-black text-slate-700 shrink-0">
+                            <span>記錄</span>
+                            <ChevronRight className="w-4 h-4" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-2.5 text-center">
+                    請從下方動作庫點選第一個動作，加入本次訓練並開始記錄。
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* 動作庫區塊 */}
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-sm font-black text-slate-900">
+                  {session.isActive ? '新增動作到本次訓練' : '動作庫'}
+                </h3>
+                <span className="text-xs text-slate-400">
+                  點選動作查看教學或記錄
+                </span>
+              </div>
+
+              <div style={{ backgroundColor: lightTheme.card }} className="flex items-center gap-3 border border-black/8 rounded-2xl px-4 h-12 shadow-2xs">
+                <Search className="w-5 h-5 text-slate-500 shrink-0" />
                 <input 
-                  placeholder="搜尋動作庫..." 
+                  placeholder="搜尋動作名稱..." 
                   value={searchTerm} 
                   onChange={e => setSearchTerm(e.target.value)} 
-                  className="bg-transparent w-full text-lg font-black outline-none placeholder:text-black" 
+                  className="bg-transparent w-full text-sm font-bold outline-none placeholder:text-slate-400" 
                   style={{ color: lightTheme.text }}
                 />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-black"
+                    aria-label="清除搜尋"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
 
               {!searchTerm && (
@@ -579,41 +808,39 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
             exit={{ opacity: 0, x: 20 }} 
             className="space-y-3 pb-32"
           >
-            {/* 頂部導覽列：返回按鈕 + 動作名稱 + 肌群標籤 */}
-            <div className="flex items-center justify-between px-1 pt-1 min-h-[44px]">
+            {/* 緊湊頂部導覽列：返回按鈕 + 動作名稱 + 肌群文字（不再疊加全域日期標頭） */}
+            <div className="flex items-center justify-between gap-2 min-h-[44px]">
               <button 
                 type="button"
                 onClick={() => {
                   preservedWorkoutState.shouldRestore = true;
                   setActiveExerciseId(null);
                 }} 
-                className="p-1.5 -ml-1.5 rounded-xl active:bg-black/5 active:scale-95 transition-all shrink-0 z-10 flex items-center gap-1 text-black font-black text-sm cursor-pointer"
+                className="w-11 h-11 -ml-2 rounded-xl hover:bg-black/5 active:scale-95 transition-all shrink-0 flex items-center justify-center text-black cursor-pointer"
                 title="返回動作清單"
+                aria-label="返回動作清單"
               >
-                <ChevronLeft className="w-7 h-7 text-black stroke-[3.5]" />
-                <span className="hidden sm:inline">返回清單</span>
+                <ChevronLeft className="w-6 h-6 text-black stroke-[3]" />
               </button>
-              <div className="flex-1 px-2 text-center min-w-0">
-                <h2 style={{ color: lightTheme.text }} className="text-xl sm:text-2xl font-black uppercase tracking-tight truncate">
+              <div className="flex-1 text-center min-w-0">
+                <h2 style={{ color: lightTheme.text }} className="text-lg sm:text-xl font-black tracking-tight truncate">
                   {currentDetailEx?.name}
                 </h2>
               </div>
-              <div className="shrink-0 flex items-center">
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-slate-100 text-slate-700">
-                  {getMuscleGroupDisplay(getMuscleGroup(currentDetailEx?.name || '')).cn}
-                </span>
+              <div className="shrink-0 text-xs font-bold text-slate-500 pr-1">
+                {getMuscleGroupDisplay(getMuscleGroup(currentDetailEx?.name || '')).cn}
               </div>
             </div>
 
-            {/* iOS 原生風格三段式分頁控制器：固定名稱「說明」、「錄入」、「圖表」 */}
-            <div className="bg-slate-100/90 backdrop-blur-xs p-1 rounded-2xl flex items-center justify-between gap-1 select-none border border-black/5">
+            {/* 三段式分頁控制器：說明 / 記錄 / 圖表 */}
+            <div className="bg-slate-100 p-1 rounded-2xl flex items-center justify-between gap-1 select-none border border-black/5">
               <button
                 type="button"
                 onClick={() => setDetailTab('guide')}
-                className={`flex-1 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 h-10 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   detailTab === 'guide'
                     ? 'bg-black text-white shadow-xs'
-                    : 'text-slate-500 hover:text-black hover:bg-black/5'
+                    : 'text-slate-600 hover:text-black hover:bg-black/5'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
@@ -622,29 +849,29 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
               <button
                 type="button"
                 onClick={() => setDetailTab('input')}
-                className={`flex-1 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 h-10 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   detailTab === 'input'
                     ? 'bg-black text-white shadow-xs'
-                    : 'text-slate-500 hover:text-black hover:bg-black/5'
+                    : 'text-slate-600 hover:text-black hover:bg-black/5'
                 }`}
               >
                 <Target className="w-3.5 h-3.5" />
-                <span>錄入</span>
+                <span>記錄</span>
                 {currentDetailEx?.sets && currentDetailEx.sets.length > 0 && (
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black tabular-nums ${
                     detailTab === 'input' ? 'bg-[#CCFF00] text-black' : 'bg-black/10 text-slate-700'
                   }`}>
-                    {currentDetailEx.sets.length}
+                    {currentDetailEx.sets.filter(s => s.completed).length}/{currentDetailEx.sets.length}
                   </span>
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => setDetailTab('chart')}
-                className={`flex-1 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 h-10 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   detailTab === 'chart'
                     ? 'bg-black text-white shadow-xs'
-                    : 'text-slate-500 hover:text-black hover:bg-black/5'
+                    : 'text-slate-600 hover:text-black hover:bg-black/5'
                 }`}
               >
                 <TrendingUp className="w-3.5 h-3.5" />
@@ -652,27 +879,25 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
               </button>
             </div>
 
-            {/* 分頁 1：「說明」- 白色背景影片、弱化邊框、iPhone 首屏適應 */}
+            {/* 分頁 1：「說明」 */}
             {detailTab === 'guide' && (
               <div className="space-y-3">
-                {/* 1. 影片示範區域：純白背景融為一體，無厚重描邊 */}
                 <div className="w-full bg-white rounded-2xl overflow-hidden flex items-center justify-center">
                   <ExerciseGifDisplay name={currentDetailEx?.name || ''} />
                 </div>
 
-                {/* 2. 運動方法教學說明：精緻步驟化排版 */}
                 <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-black/5 shadow-xs space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-black">
                       <BookOpen className="w-4 h-4 text-black stroke-[2.5]" />
-                      <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">動作要領與技巧</h3>
+                      <h3 className="text-xs sm:text-sm font-black tracking-wider">動作要領與技巧</h3>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400">標準動作規範</span>
+                    <span className="text-[11px] font-bold text-slate-400">標準動作規範</span>
                   </div>
 
                   <div className="space-y-2 pt-0.5">
                     {exerciseMethodSections.map((sec, idx) => (
-                      <div key={idx} className="flex items-start gap-2.5 bg-slate-50/80 p-2 sm:p-2.5 rounded-xl">
+                      <div key={idx} className="flex items-start gap-2.5 bg-slate-50/80 p-2.5 rounded-xl">
                         <span className="w-4 h-4 rounded-md bg-black text-[#CCFF00] text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
                           {sec.step}
                         </span>
@@ -687,7 +912,6 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
                   </div>
                 </div>
 
-                {/* 3. 搜尋 YouTube */}
                 <div className="pt-0.5">
                   <button
                     type="button"
@@ -704,7 +928,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
                         link.click();
                       }
                     }}
-                    className="w-full h-11 sm:h-12 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs active:scale-95 transition-all cursor-pointer bg-black text-white hover:bg-neutral-900 border border-black/10"
+                    className="w-full h-12 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs active:scale-95 transition-all cursor-pointer bg-black text-white hover:bg-neutral-900 border border-black/10"
                   >
                     <svg className="w-5 h-5 text-red-600 fill-current" viewBox="0 0 24 24">
                       <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
@@ -715,274 +939,273 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
               </div>
             )}
 
-            {/* 分頁 2：「錄入」- 保持現有重量、次數、組數、計時與儲存機制 */}
+            {/* 分頁 2：「記錄」- 44pt 單手友善組數記錄、±2.5kg 與 ±1 次一致操作、新增組數置於底部 */}
             {detailTab === 'input' && (
-              <div className="space-y-3">
-                {/* 頂部操作條：計時器與加一組 */}
-                <div className="flex items-center justify-between px-1 bg-white p-2.5 rounded-2xl border border-black/5 shadow-xs">
+              <div className="space-y-2.5">
+                {/* 精簡單行運動計時列 */}
+                <div className="flex items-center justify-between bg-slate-50 px-3 py-1.5 rounded-xl border border-black/5">
                   <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1.5 px-2.5 py-1 bg-black/5 border border-black/10 rounded-lg">
-                      <Timer className={`w-3.5 h-3.5 ${timerStatus === 'running' ? 'animate-pulse text-[#82CC00]' : 'text-black'}`} />
-                      <span className="text-[12px] font-black font-sans text-black">{elapsedTime}</span>
-                    </div>
-                    <div className="flex items-center gap-1">
+                    <Timer className={`w-4 h-4 ${timerStatus === 'running' ? 'animate-pulse text-[#82CC00]' : 'text-slate-700'}`} />
+                    <span className="text-sm font-black text-slate-900 tabular-nums">{elapsedTime}</span>
+                    <div className="flex items-center gap-1 ml-1">
                       {timerStatus === 'idle' && (
                         <button 
-                          onClick={startWorkoutTimer} 
-                          className="flex items-center gap-1 text-black text-[11px] font-black uppercase px-2 py-1 rounded bg-black/5 hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+                          type="button"
+                          onClick={onStartWorkout} 
+                          className="flex items-center gap-1 text-black text-xs font-black px-2.5 h-8 rounded-lg bg-white border border-black/10 hover:border-black/30 active:scale-95 transition-all cursor-pointer"
                         >
-                          <Play className="w-3 h-3 fill-current" /> 開始
+                          <Play className="w-3 h-3 fill-current" /> 開始計時
                         </button>
                       )}
                       {timerStatus === 'running' && (
                         <>
                           <button 
+                            type="button"
                             onClick={pauseWorkoutTimer} 
-                            className="flex items-center gap-1 text-black text-[11px] font-black uppercase px-2 py-1 rounded bg-black/5 hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+                            className="flex items-center gap-1 text-black text-xs font-black px-2.5 h-8 rounded-lg bg-white border border-black/10 hover:border-black/30 active:scale-95 transition-all cursor-pointer"
                           >
                             <Pause className="w-3 h-3 fill-current" /> 暫停
                           </button>
                           <button 
+                            type="button"
                             onClick={resetWorkoutTimer} 
-                            className="flex items-center gap-1 text-black/70 hover:text-black text-[11px] font-black uppercase px-2 py-1 rounded bg-black/5 hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+                            className="flex items-center gap-1 text-slate-600 hover:text-black text-xs font-bold px-2 h-8 rounded-lg hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
                           >
-                            <RotateCcw className="w-3 h-3" /> 重置
+                            <RotateCcw className="w-3 h-3" /> 重設
                           </button>
                         </>
                       )}
                       {timerStatus === 'paused' && (
                         <>
                           <button 
+                            type="button"
                             onClick={resumeWorkoutTimer} 
-                            className="flex items-center gap-1 text-black text-[11px] font-black uppercase px-2 py-1 rounded bg-black/5 hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+                            className="flex items-center gap-1 text-black text-xs font-black px-2.5 h-8 rounded-lg bg-white border border-black/10 hover:border-black/30 active:scale-95 transition-all cursor-pointer"
                           >
                             <Play className="w-3 h-3 fill-current" /> 繼續
                           </button>
                           <button 
+                            type="button"
                             onClick={resetWorkoutTimer} 
-                            className="flex items-center gap-1 text-black/70 hover:text-black text-[11px] font-black uppercase px-2 py-1 rounded bg-black/5 hover:bg-black/10 active:scale-95 transition-all cursor-pointer"
+                            className="flex items-center gap-1 text-slate-600 hover:text-black text-xs font-bold px-2 h-8 rounded-lg hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
                           >
-                            <RotateCcw className="w-3 h-3" /> 重置
+                            <RotateCcw className="w-3 h-3" /> 重設
                           </button>
                         </>
                       )}
                     </div>
                   </div>
-
-                  <button 
-                    type="button"
-                    onClick={() => onUpdate({ 
-                      ...session, 
-                      exercises: session.exercises.map(ex => ex.id === currentDetailEx!.id 
-                        ? { 
-                            ...ex, 
-                            sets: [...ex.sets, { 
-                              id: crypto.randomUUID(), 
-                              weight: ex.sets[ex.sets.length-1]?.weight || 0, 
-                              reps: ex.sets[ex.sets.length-1]?.reps || 10, 
-                              completed: false 
-                            }] 
-                          } 
-                        : ex
-                      ) 
-                    })} 
-                    className="flex items-center gap-1 px-3 py-1.5 bg-black text-[#CCFF00] rounded-xl text-xs font-black uppercase active:scale-95 transition-transform cursor-pointer shadow-xs"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>加一組</span>
-                  </button>
+                  <span className="text-xs font-bold text-slate-500 tabular-nums">
+                    已完成 {currentDetailEx!.sets.filter(s => s.completed).length}/{currentDetailEx!.sets.length} 組
+                  </span>
                 </div>
 
-                {/* 欄位標題提示：組數、重量、次數、完成狀態 */}
-                <div className="flex items-center justify-between px-3 text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider select-none">
-                  <div className="w-12 sm:w-14 shrink-0 text-left">組數</div>
-                  <div className="flex-1 min-w-0 text-center">重量 (KG)</div>
-                  <div className="flex-1 min-w-0 text-center">次數 (Reps)</div>
-                  <div className="w-9 sm:w-10 shrink-0 text-center">完成</div>
+                {/* 欄位標題（僅表頭標示單位，各列不重複顯示 kg / 次） */}
+                <div className="flex items-center gap-1.5 px-2.5 pt-1 text-[11px] font-bold text-slate-500 select-none">
+                  <div className="w-9 shrink-0 text-center">組數</div>
+                  <div className="flex-[1.15] min-w-0 text-center">重量 (kg) · ±2.5</div>
+                  <div className="flex-1 min-w-0 text-center">次數 · ±1</div>
+                  <div className="w-11 shrink-0 text-center">完成</div>
                 </div>
 
                 {/* 各組輸入卡片清單 */}
                 <div className="space-y-2">
                   <AnimatePresence initial={false}>
-                    {currentDetailEx!.sets.map((set, index) => (
-                      <motion.div 
-                        key={set.id}
-                        layout
-                        initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                        animate={{ 
-                          opacity: 1, 
-                          y: 0, 
-                          scale: set.completed ? [1, 1.02, 1] : 1 
-                        }}
-                        exit={{ opacity: 0, scale: 0.95, y: -10, transition: { duration: 0.15 } }}
-                        className={`p-2.5 sm:p-3 rounded-2xl border transition-all ${
-                          set.completed 
-                            ? 'bg-[#CCFF00] border-black shadow-xs' 
-                            : 'bg-white border-black/10 shadow-xs'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1 sm:gap-2">
-                          {/* 1. 刪除與序號 */}
-                          <div className="flex items-center gap-0.5 sm:gap-1 w-12 sm:w-14 shrink-0">
-                            <button 
-                              type="button"
-                              onClick={() => onUpdate({ 
-                                ...session, 
-                                exercises: session.exercises.map(e => e.id !== currentDetailEx!.id ? e : { 
-                                  ...e, 
-                                  sets: e.sets.filter(s => s.id !== set.id) 
-                                }) 
-                              })} 
-                              className="text-black/50 hover:text-red-500 p-1 active:scale-90 transition-colors cursor-pointer"
-                              title="刪除此組"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                            </button>
-                            <span className="text-sm sm:text-base font-black text-black font-mono tracking-tight">
-                              #{index + 1}
-                            </span>
-                          </div>
+                    {currentDetailEx!.sets.map((set, index) => {
+                      const prevSet = lastPerformedExercise?.sets[index];
+                      return (
+                        <motion.div 
+                          key={set.id}
+                          layout
+                          initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                          animate={{ 
+                            opacity: 1, 
+                            y: 0, 
+                            scale: set.completed ? [1, 1.015, 1] : 1 
+                          }}
+                          exit={{ opacity: 0, scale: 0.95, y: -10, transition: { duration: 0.15 } }}
+                          className={`p-2 sm:p-2.5 rounded-2xl border transition-all ${
+                            set.completed 
+                              ? 'bg-[#CCFF00] border-black/80 shadow-xs' 
+                              : 'bg-white border-slate-200 shadow-2xs'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            {/* 1. 組數序號與刪除鈕 */}
+                            <div className="w-9 shrink-0 flex flex-col items-center justify-center gap-0.5">
+                              <span className="text-xs font-black text-slate-900 font-mono tabular-nums leading-none">
+                                #{index + 1}
+                              </span>
+                              <button 
+                                type="button"
+                                onClick={() => onUpdate({ 
+                                  ...session, 
+                                  exercises: session.exercises.map(e => e.id !== currentDetailEx!.id ? e : { 
+                                    ...e, 
+                                    sets: e.sets.filter(s => s.id !== set.id) 
+                                  }) 
+                                })} 
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-black/5 active:scale-90 transition-colors cursor-pointer"
+                                title="刪除此組"
+                                aria-label={`刪除第 ${index + 1} 組`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
 
-                          {/* 2. 重量輸入欄位 (重量在左) */}
-                          <div className="flex-1 min-w-0 flex flex-col items-center">
-                            <div className="flex items-center justify-center gap-1">
+                            {/* 2. 重量控制欄位（±2.5kg，44px 高度觸控友善） */}
+                            <div className={`flex-[1.15] min-w-0 h-11 rounded-xl border flex items-center overflow-hidden ${
+                              set.completed ? 'bg-white/95 border-black/25' : 'bg-slate-50 border-slate-300/80'
+                            }`}>
+                              <button
+                                type="button"
+                                onClick={() => updateSetWeight(currentDetailEx!.id, index, (set.weight || 0) - 2.5)}
+                                className="w-8 sm:w-9 h-full flex items-center justify-center bg-slate-100/90 hover:bg-slate-200 active:bg-slate-300 text-slate-900 border-r border-black/10 shrink-0 cursor-pointer"
+                                title="減 2.5 公斤"
+                                aria-label="減少 2.5 公斤"
+                              >
+                                <Minus className="w-4 h-4 stroke-[2.5]" />
+                              </button>
                               <input 
                                 type="number" 
+                                step="0.5"
+                                inputMode="decimal"
                                 value={set.weight || ''} 
                                 placeholder="0" 
-                                onChange={(e) => {
-                                  const newWeight = Number(e.target.value);
-                                  onUpdate({ 
-                                    ...session, 
-                                    exercises: session.exercises.map(ex => {
-                                      if (ex.id === currentDetailEx!.id) {
-                                        const newSets = ex.sets.map((s, i) => {
-                                          if (i >= index) return { ...s, weight: newWeight };
-                                          return s;
-                                        });
-                                        return { ...ex, sets: newSets };
-                                      }
-                                      return ex;
-                                    }) 
-                                  });
-                                }} 
+                                onChange={(e) => updateSetWeight(currentDetailEx!.id, index, Number(e.target.value))} 
                                 style={{ color: '#000000' }}
-                                className={`w-12 sm:w-16 h-9 sm:h-10 rounded-xl py-1 text-center text-base sm:text-lg font-black outline-none border focus:border-black transition-all shadow-inner px-0.5 ${
-                                  set.completed ? 'bg-white/90 border-black/20' : 'bg-slate-100/90 border-black/10'
-                                }`} 
+                                className="flex-1 min-w-0 w-full h-full bg-transparent text-center text-base font-black tabular-nums outline-none px-0.5 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none"
                               />
-                              <span className="text-[11px] sm:text-xs font-black text-black uppercase shrink-0">kg</span>
+                              <button
+                                type="button"
+                                onClick={() => updateSetWeight(currentDetailEx!.id, index, (set.weight || 0) + 2.5)}
+                                className="w-8 sm:w-9 h-full flex items-center justify-center bg-slate-100/90 hover:bg-slate-200 active:bg-slate-300 text-slate-900 border-l border-black/10 shrink-0 cursor-pointer"
+                                title="加 2.5 公斤"
+                                aria-label="增加 2.5 公斤"
+                              >
+                                <Plus className="w-4 h-4 stroke-[2.5]" />
+                              </button>
                             </div>
-                            {lastPerformedExercise && lastPerformedExercise.sets[index] && (
-                              <span className="text-[10px] font-bold text-black/60 mt-0.5 whitespace-nowrap text-center">
-                                上次: {lastPerformedExercise.sets[index].weight}kg
-                              </span>
-                            )}
-                          </div>
 
-                          {/* 3. 次數輸入欄位 (次數在右，含上下微調按鈕) */}
-                          <div className="flex-1 min-w-0 flex flex-col items-center">
-                            <div className="flex items-center justify-center gap-1">
+                            {/* 3. 次數控制欄位（±1次，與重量一致的 44px 高度分段按鈕） */}
+                            <div className={`flex-1 min-w-0 h-11 rounded-xl border flex items-center overflow-hidden ${
+                              set.completed ? 'bg-white/95 border-black/25' : 'bg-slate-50 border-slate-300/80'
+                            }`}>
+                              <button
+                                type="button"
+                                onClick={() => updateSetReps(currentDetailEx!.id, set.id, (set.reps || 0) - 1)}
+                                className="w-8 sm:w-9 h-full flex items-center justify-center bg-slate-100/90 hover:bg-slate-200 active:bg-slate-300 text-slate-900 border-r border-black/10 shrink-0 cursor-pointer"
+                                title="減 1 次"
+                                aria-label="減少 1 次"
+                              >
+                                <Minus className="w-4 h-4 stroke-[2.5]" />
+                              </button>
                               <input 
                                 type="number" 
+                                inputMode="numeric"
                                 value={set.reps || ''} 
                                 placeholder="0" 
-                                onChange={(e) => onUpdate({ 
+                                onChange={(e) => updateSetReps(currentDetailEx!.id, set.id, Number(e.target.value))} 
+                                style={{ color: '#000000' }}
+                                className="flex-1 min-w-0 w-full h-full bg-transparent text-center text-base font-black tabular-nums outline-none px-0.5 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => updateSetReps(currentDetailEx!.id, set.id, (set.reps || 0) + 1)}
+                                className="w-8 sm:w-9 h-full flex items-center justify-center bg-slate-100/90 hover:bg-slate-200 active:bg-slate-300 text-slate-900 border-l border-black/10 shrink-0 cursor-pointer"
+                                title="加 1 次"
+                                aria-label="增加 1 次"
+                              >
+                                <Plus className="w-4 h-4 stroke-[2.5]" />
+                              </button>
+                            </div>
+
+                            {/* 4. 完成確認鈕（完整 44×44pt、高對比視覺聚焦） */}
+                            <motion.button 
+                              type="button"
+                              whileTap={{ scale: 0.9 }}
+                              onClick={() => { 
+                                const newComp = !set.completed; 
+                                if (newComp && context) context.triggerRestTimer(); 
+                                const shouldStart = newComp && (!session.isActive || session.timerStatus === 'idle');
+                                onUpdate({ 
                                   ...session, 
+                                  isActive: shouldStart ? true : session.isActive,
+                                  timerStartedAt: shouldStart && !session.timerStartedAt ? Date.now() : session.timerStartedAt,
+                                  timerStatus: shouldStart ? 'running' : session.timerStatus,
                                   exercises: session.exercises.map(ex => ex.id === currentDetailEx!.id ? { 
                                     ...ex, 
-                                    sets: ex.sets.map(s => s.id === set.id ? { ...s, reps: Number(e.target.value) } : s) 
+                                    sets: ex.sets.map(s => s.id === set.id ? { ...s, completed: newComp } : s) 
                                   } : ex) 
-                                })} 
-                                style={{ color: '#000000' }}
-                                className={`w-11 sm:w-14 h-9 sm:h-10 rounded-xl py-1 text-center text-base sm:text-lg font-black outline-none border focus:border-black transition-all shadow-inner px-0.5 ${
-                                  set.completed ? 'bg-white/90 border-black/20' : 'bg-slate-100/90 border-black/10'
-                                }`} 
-                              />
-                              <div className="flex flex-col gap-0.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const cur = set.reps || 0;
-                                    onUpdate({ 
-                                      ...session, 
-                                      exercises: session.exercises.map(ex => 
-                                        ex.id === currentDetailEx!.id 
-                                          ? { ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, reps: cur + 1 } : s) } 
-                                          : ex
-                                      ) 
-                                    });
-                                  }}
-                                  className="w-4 h-4 bg-black/5 hover:bg-black/10 rounded flex items-center justify-center text-black active:scale-90 cursor-pointer"
-                                  title="加1次"
-                                >
-                                  <ChevronUp className="w-3 h-3 stroke-[3]" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const cur = set.reps || 0;
-                                    onUpdate({ 
-                                      ...session, 
-                                      exercises: session.exercises.map(ex => 
-                                        ex.id === currentDetailEx!.id 
-                                          ? { ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, reps: Math.max(0, cur - 1) } : s) } 
-                                          : ex
-                                      ) 
-                                    });
-                                  }}
-                                  className="w-4 h-4 bg-black/5 hover:bg-black/10 rounded flex items-center justify-center text-black active:scale-90 cursor-pointer"
-                                  title="減1次"
-                                >
-                                  <ChevronDown className="w-3 h-3 stroke-[3]" />
-                                </button>
-                              </div>
-                              <span className="text-[11px] sm:text-xs font-black text-black uppercase shrink-0">次</span>
-                            </div>
-                            {lastPerformedExercise && lastPerformedExercise.sets[index] && (
-                              <span className="text-[10px] font-bold text-black/60 mt-0.5 whitespace-nowrap text-center">
-                                上次: {lastPerformedExercise.sets[index].reps}次
-                              </span>
-                            )}
+                                }); 
+                              }} 
+                              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center shrink-0 transition-all border-2 cursor-pointer ${
+                                set.completed 
+                                  ? 'bg-black text-[#CCFF00] border-black shadow-sm' 
+                                  : 'bg-white hover:bg-slate-100 border-slate-900/45 text-slate-800 shadow-2xs'
+                              }`}
+                              title={set.completed ? '標記為未完成' : '完成此組'}
+                              aria-label={set.completed ? `取消完成第 ${index + 1} 組` : `完成第 ${index + 1} 組`}
+                            >
+                              <Check className="w-5 h-5 stroke-[3.2]" />
+                            </motion.button>
                           </div>
 
-                          {/* 4. 完成確認按鈕 (置於最右側) */}
-                          <motion.button 
-                            type="button"
-                            whileTap={{ scale: 0.9 }}
-                            onClick={() => { 
-                              const newComp = !set.completed; 
-                              if(newComp && context) context.triggerRestTimer(); 
-                              onUpdate({ 
-                                ...session, 
-                                exercises: session.exercises.map(ex => ex.id === currentDetailEx!.id ? { 
-                                  ...ex, 
-                                  sets: ex.sets.map(s => s.id === set.id ? { ...s, completed: newComp } : s) 
-                                } : ex) 
-                              }); 
-                            }} 
-                            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 transition-all border shadow-xs cursor-pointer ${
-                              set.completed 
-                                ? 'bg-black text-[#CCFF00] border-black' 
-                                : 'bg-slate-100 hover:bg-slate-200 border-black/10 text-slate-400'
-                            }`}
-                            title={set.completed ? '標記為未完成' : '標記為已完成'}
-                          >
-                            <Check className="w-4 h-4 sm:w-5 sm:h-5 stroke-[3.5]" />
-                          </motion.button>
-                        </div>
-                      </motion.div>
-                    ))}
+                          {/* 上次同組紀錄參考（安靜排版，無重複單位干擾） */}
+                          {prevSet && (
+                            <div className="pl-10 pt-1 text-[11px] font-bold text-black/55 tabular-nums">
+                              上次：{prevSet.weight} kg × {prevSet.reps} 次
+                            </div>
+                          )}
+                        </motion.div>
+                      );
+                    })}
                   </AnimatePresence>
                 </div>
 
-                {/* 儲存訓練按鈕 */}
-                <div className="pt-2">
+                {/* 新增一組按鈕：置於最後一組正下方，符合自然操作動線 */}
+                <button 
+                  type="button"
+                  onClick={() => onUpdate({ 
+                    ...session, 
+                    exercises: session.exercises.map(ex => ex.id === currentDetailEx!.id 
+                      ? { 
+                          ...ex, 
+                          sets: [...ex.sets, { 
+                            id: crypto.randomUUID(), 
+                            weight: ex.sets[ex.sets.length - 1]?.weight || 0, 
+                            reps: ex.sets[ex.sets.length - 1]?.reps || 10, 
+                            completed: false 
+                          }] 
+                        } 
+                      : ex
+                    ) 
+                  })} 
+                  className="w-full h-12 rounded-2xl border-2 border-dashed border-slate-300 hover:border-black bg-slate-50 hover:bg-slate-100 text-slate-900 font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <PlusCircle className="w-4 h-4 stroke-[2.5]" />
+                  <span>新增一組</span>
+                </button>
+
+                {/* 底部次要操作列：不搶過組數勾選的視覺焦點 */}
+                <div className="grid grid-cols-2 gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      preservedWorkoutState.shouldRestore = true;
+                      setActiveExerciseId(null);
+                    }}
+                    className="h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
+                    <span>返回選擇動作</span>
+                  </button>
+
                   <button 
                     type="button"
                     onClick={() => {
                       if (!session.timerStartedAt && session.timerStatus !== 'running') {
-                         onUpdate({ ...session, timerStartedAt: Date.now(), timerStatus: 'running' });
+                        onUpdate({ ...session, isActive: true, timerStartedAt: Date.now(), timerStatus: 'running' });
                       }
                       const result = onFinish();
                       if (result !== false) {
@@ -993,11 +1216,10 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({ session, onUpdate, onF
                         setActiveExerciseId(null);
                       }
                     }} 
-                    style={{ backgroundColor: '#000000', color: '#FFFFFF' }}
-                    className="w-full font-black h-12 sm:h-13 rounded-2xl uppercase text-base active:scale-95 transition-all shadow-md flex items-center justify-center gap-2.5 cursor-pointer tracking-tight"
+                    className="h-11 rounded-xl bg-white hover:bg-slate-50 text-slate-900 border-2 border-slate-900/20 hover:border-slate-900 font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                   >
-                    <Save className="w-4 h-4 stroke-[2.5]" style={{ color: lightTheme.accent }} />
-                    <span>儲存訓練</span>
+                    <Save className="w-4 h-4 stroke-[2.5]" />
+                    <span>結束並儲存訓練</span>
                   </button>
                 </div>
               </div>

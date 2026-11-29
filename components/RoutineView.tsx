@@ -7,7 +7,7 @@ import { getMuscleGroup, getMuscleGroupDisplay, getExerciseMethod } from '../uti
 import { ORGANIZED_EXERCISES, EXERCISE_DATABASE } from './WorkoutView';
 import { maleSafe, maleFree, femaleSafe, femaleFree } from '../data/generatedRoutines';
 import { 
-  LayoutGrid, Trash2, ArrowLeft, Plus, ChevronRight, X, Search, Edit2, 
+  LayoutGrid, Trash2, ArrowLeft, Plus, Minus, ChevronRight, X, Search, Edit2, 
   Check, BookOpen, ChevronLeft, Zap, Play, Save, 
   Target, PlusCircle, MinusCircle, Loader2, Timer, PlusSquare,
   PlayCircle, Clock, ChevronUp, ChevronDown, ShieldCheck, Flame, Dumbbell, Lock,
@@ -194,119 +194,157 @@ const IntegratedWorkoutView: React.FC<IntegratedWorkoutViewProps> = ({
               </p>
             </div>
 
-            <div className="space-y-4 px-1">
+            <div className="space-y-3 px-1">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5 sm:gap-3">
-                  <div className="flex items-center gap-2">
-                    <Target className="w-4 h-4 text-black" />
-                    <h3 style={{ color: lightTheme.text }} className="text-xs font-black uppercase tracking-wider">訓練組數</h3>
-                  </div>
+                <div className="flex items-center gap-2">
+                  <Target className="w-4 h-4 text-black" />
+                  <h3 style={{ color: lightTheme.text }} className="text-xs font-black tracking-wider">訓練組數</h3>
                   <div className="flex items-center gap-1.5 px-2.5 py-1 bg-black/5 border border-black/10 rounded-lg">
                     <Timer className={`w-3.5 h-3.5 ${timerStatus === 'running' ? 'animate-pulse text-[#82CC00]' : 'text-black'}`} />
-                    <span className="text-[11px] font-black font-sans text-black">{elapsedTime}</span>
+                    <span className="text-[11px] font-black font-sans text-black tabular-nums">{elapsedTime}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
+                <div className="flex items-center gap-2 flex-wrap justify-end">
                   {timerStatus === 'idle' && (
-                    <button onClick={startWorkoutTimer} className="flex items-center gap-1 text-black text-[11px] font-black uppercase group active:scale-95 transition-transform">
-                      <PlayCircle className="w-4 h-4 fill-current group-active:scale-90 transition-transform" /> 開始
+                    <button onClick={startWorkoutTimer} className="flex items-center gap-1 text-black text-xs font-black active:scale-95 transition-transform">
+                      <PlayCircle className="w-4 h-4 fill-current" /> 開始
                     </button>
                   )}
                   {timerStatus === 'running' && (
                     <>
-                      <button onClick={pauseWorkoutTimer} className="flex items-center gap-1 text-black text-[11px] font-black uppercase active:scale-95 transition-transform">
+                      <button onClick={pauseWorkoutTimer} className="flex items-center gap-1 text-black text-xs font-black active:scale-95 transition-transform">
                         <PauseCircle className="w-4 h-4 fill-current" /> 暫停
                       </button>
-                      <button onClick={resetWorkoutTimer} className="flex items-center gap-1 text-black/70 hover:text-black text-[11px] font-black uppercase active:scale-95 transition-transform">
-                        <RotateCcw className="w-3.5 h-3.5" /> 重置
+                      <button onClick={resetWorkoutTimer} className="flex items-center gap-1 text-slate-500 hover:text-black text-xs font-bold active:scale-95 transition-transform">
+                        <RotateCcw className="w-3.5 h-3.5" /> 重設
                       </button>
                     </>
                   )}
                   {timerStatus === 'paused' && (
                     <>
-                      <button onClick={resumeWorkoutTimer} className="flex items-center gap-1 text-black text-[11px] font-black uppercase active:scale-95 transition-transform">
+                      <button onClick={resumeWorkoutTimer} className="flex items-center gap-1 text-black text-xs font-black active:scale-95 transition-transform">
                         <PlayCircle className="w-4 h-4 fill-current" /> 繼續
                       </button>
-                      <button onClick={resetWorkoutTimer} className="flex items-center gap-1 text-black/70 hover:text-black text-[11px] font-black uppercase active:scale-95 transition-transform">
-                        <RotateCcw className="w-3.5 h-3.5" /> 重置
+                      <button onClick={resetWorkoutTimer} className="flex items-center gap-1 text-slate-500 hover:text-black text-xs font-bold active:scale-95 transition-transform">
+                        <RotateCcw className="w-3.5 h-3.5" /> 重設
                       </button>
                     </>
                   )}
-                  <button onClick={() => addSetToEx(exIdx)} className="flex items-center gap-1 text-black text-[11px] font-black uppercase">
-                    <PlusCircle className="w-4 h-4" /> 加一組
-                  </button>
                 </div>
               </div>
 
-              <div className="space-y-3">
+              {/* 欄位標題（僅表頭標示單位） */}
+              <div className="flex items-center gap-1.5 px-2 text-[11px] font-bold text-slate-500 select-none">
+                <div className="w-9 shrink-0 text-center">組數</div>
+                <div className="flex-[1.15] min-w-0 text-center">重量 (kg) · ±2.5</div>
+                <div className="flex-1 min-w-0 text-center">次數 · ±1</div>
+                <div className="w-11 shrink-0 text-center">完成</div>
+              </div>
+
+              <div className="space-y-2">
                 {ex.sets.map((set, sIdx) => (
-                  <div key={set.id} className={`grid grid-cols-12 gap-1 sm:gap-2.5 items-center p-2.5 sm:p-3.5 rounded-[24px] border transition-all ${set.completed ? 'bg-[#CCFF00] border-black shadow-xs' : 'bg-white border-black/5 shadow-sm'}`}>
-                    <div className="col-span-1 flex justify-center">
-                      <button onClick={() => removeSetFromEx(exIdx, set.id)} className="text-black p-1 active:text-red-500">
-                        <MinusCircle className="w-5 h-5" />
-                      </button>
-                    </div>
-                    <div className="col-span-1 text-base font-black text-black text-center">{sIdx + 1}</div>
-                    
-                    <div className="col-span-4 flex items-center justify-center gap-1 sm:gap-2">
-                      <input 
-                        type="number" 
-                        value={set.weight || ''} 
-                        placeholder="0" 
-                        onChange={e => updateSetData(exIdx, set.id, { weight: Number(e.target.value) }, sIdx)} 
-                        style={{ color: '#000000' }}
-                        className="w-[44px] sm:w-[50px] bg-slate-100 rounded-xl py-2 text-center text-[16px] sm:text-[18px] font-black outline-none border border-black/5 focus:border-black/20 transition-all shadow-inner [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none px-0.5" 
-                      />
-                      <span className="text-[10px] sm:text-[11px] font-black text-black uppercase shrink-0">kg</span>
-                    </div>
-
-                    <div className="col-span-4 flex items-center justify-center gap-1 sm:gap-1.5">
-                      <input 
-                        type="number" 
-                        value={set.reps || ''} 
-                        placeholder="0" 
-                        onChange={e => updateSetData(exIdx, set.id, { reps: Number(e.target.value) }, sIdx)} 
-                        style={{ color: '#000000' }}
-                        className="w-[38px] sm:w-[46px] bg-slate-100 rounded-xl py-2 text-center text-[16px] sm:text-[18px] font-black outline-none border border-black/5 focus:border-black/20 transition-all shadow-inner [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none px-0.5" 
-                      />
-                      <div className="flex flex-col justify-center items-center gap-0.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => updateSetData(exIdx, set.id, { reps: (set.reps || 0) + 1 }, sIdx)}
-                          className="w-4 h-4 sm:w-5 sm:h-5 bg-slate-200 hover:bg-slate-300 active:bg-slate-400 rounded flex items-center justify-center text-black transition-all active:scale-90"
-                          title="加1次"
-                        >
-                          <ChevronUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3]" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateSetData(exIdx, set.id, { reps: Math.max(0, (set.reps || 0) - 1) }, sIdx)}
-                          className="w-4 h-4 sm:w-5 sm:h-5 bg-slate-200 hover:bg-slate-300 active:bg-slate-400 rounded flex items-center justify-center text-black transition-all active:scale-90"
-                          title="減1次"
-                        >
-                          <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3]" />
-                        </button>
-                      </div>
-                      <span className="text-[10px] sm:text-[11px] font-black text-black uppercase shrink-0">rep</span>
-                    </div>
-
-                    <div className="col-span-2 flex justify-end">
-                      <button 
-                        onClick={() => { 
-                          const nc = !set.completed; 
-                          if(nc) { 
-                            if(context) context.triggerRestTimer(); 
-                          } 
-                          updateSetData(exIdx, set.id, { completed: nc }, sIdx); 
-                        }} 
-                        className={`w-11 h-11 rounded-xl flex items-center justify-center transition-all active:scale-90 border shadow-xs ${set.completed ? 'bg-[#CCFF00] border-black text-black' : 'bg-slate-50 border-black/5 text-black'}`}
+                  <div key={set.id} className={`flex items-center gap-1.5 p-2 rounded-2xl border transition-all ${set.completed ? 'bg-[#CCFF00] border-black/80 shadow-xs' : 'bg-white border-slate-200 shadow-2xs'}`}>
+                    <div className="w-9 shrink-0 flex flex-col items-center justify-center gap-0.5">
+                      <span className="text-xs font-black text-slate-900 font-mono tabular-nums leading-none">#{sIdx + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeSetFromEx(exIdx, set.id)}
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 active:scale-90"
+                        aria-label={`刪除第 ${sIdx + 1} 組`}
                       >
-                        <Check className="w-6 h-6 stroke-[3.5]" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
+
+                    {/* 重量 ±2.5kg */}
+                    <div className={`flex-[1.15] min-w-0 h-11 rounded-xl border flex items-center overflow-hidden ${set.completed ? 'bg-white/95 border-black/25' : 'bg-slate-50 border-slate-300/80'}`}>
+                      <button
+                        type="button"
+                        onClick={() => updateSetData(exIdx, set.id, { weight: Math.max(0, Math.round(((set.weight || 0) - 2.5) * 10) / 10) }, sIdx)}
+                        className="w-8 h-full flex items-center justify-center bg-slate-100/90 hover:bg-slate-200 active:bg-slate-300 text-slate-900 border-r border-black/10 shrink-0"
+                        aria-label="減少 2.5 公斤"
+                      >
+                        <Minus className="w-4 h-4 stroke-[2.5]" />
+                      </button>
+                      <input
+                        type="number"
+                        step="0.5"
+                        inputMode="decimal"
+                        value={set.weight || ''}
+                        placeholder="0"
+                        onChange={e => updateSetData(exIdx, set.id, { weight: Math.max(0, Number(e.target.value)) }, sIdx)}
+                        style={{ color: '#000000' }}
+                        className="flex-1 min-w-0 w-full h-full bg-transparent text-center text-base font-black tabular-nums outline-none px-0.5 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateSetData(exIdx, set.id, { weight: Math.round(((set.weight || 0) + 2.5) * 10) / 10 }, sIdx)}
+                        className="w-8 h-full flex items-center justify-center bg-slate-100/90 hover:bg-slate-200 active:bg-slate-300 text-slate-900 border-l border-black/10 shrink-0"
+                        aria-label="增加 2.5 公斤"
+                      >
+                        <Plus className="w-4 h-4 stroke-[2.5]" />
+                      </button>
+                    </div>
+
+                    {/* 次數 ±1 */}
+                    <div className={`flex-1 min-w-0 h-11 rounded-xl border flex items-center overflow-hidden ${set.completed ? 'bg-white/95 border-black/25' : 'bg-slate-50 border-slate-300/80'}`}>
+                      <button
+                        type="button"
+                        onClick={() => updateSetData(exIdx, set.id, { reps: Math.max(0, (set.reps || 0) - 1) }, sIdx)}
+                        className="w-8 h-full flex items-center justify-center bg-slate-100/90 hover:bg-slate-200 active:bg-slate-300 text-slate-900 border-r border-black/10 shrink-0"
+                        aria-label="減少 1 次"
+                      >
+                        <Minus className="w-4 h-4 stroke-[2.5]" />
+                      </button>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        value={set.reps || ''}
+                        placeholder="0"
+                        onChange={e => updateSetData(exIdx, set.id, { reps: Math.max(0, Number(e.target.value)) }, sIdx)}
+                        style={{ color: '#000000' }}
+                        className="flex-1 min-w-0 w-full h-full bg-transparent text-center text-base font-black tabular-nums outline-none px-0.5 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateSetData(exIdx, set.id, { reps: (set.reps || 0) + 1 }, sIdx)}
+                        className="w-8 h-full flex items-center justify-center bg-slate-100/90 hover:bg-slate-200 active:bg-slate-300 text-slate-900 border-l border-black/10 shrink-0"
+                        aria-label="增加 1 次"
+                      >
+                        <Plus className="w-4 h-4 stroke-[2.5]" />
+                      </button>
+                    </div>
+
+                    {/* 完成確認鈕 44x44 */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nc = !set.completed;
+                        if (nc && context) context.triggerRestTimer();
+                        updateSetData(exIdx, set.id, { completed: nc }, sIdx);
+                      }}
+                      className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-all active:scale-90 border-2 shrink-0 ${
+                        set.completed
+                          ? 'bg-black border-black text-[#CCFF00] shadow-sm'
+                          : 'bg-white border-slate-900/45 text-slate-800 hover:bg-slate-100 shadow-2xs'
+                      }`}
+                      aria-label={set.completed ? `取消完成第 ${sIdx + 1} 組` : `完成第 ${sIdx + 1} 組`}
+                    >
+                      <Check className="w-5 h-5 stroke-[3.2]" />
+                    </button>
                   </div>
                 ))}
               </div>
+
+              {/* 新增一組置於最後一組正下方 */}
+              <button
+                type="button"
+                onClick={() => addSetToEx(exIdx)}
+                className="w-full h-11 rounded-2xl border-2 border-dashed border-slate-300 hover:border-black bg-slate-50 hover:bg-slate-100 text-slate-900 font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+              >
+                <PlusCircle className="w-4 h-4 stroke-[2.5]" />
+                <span>新增一組</span>
+              </button>
             </div>
           </div>
         ))}
@@ -667,87 +705,121 @@ export const RoutineView: React.FC<{
                         </p>
                       </div>
 
-                      <div className="space-y-4 px-1">
+                      <div className="space-y-3 px-1">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2 text-black">
                             <Target className="w-4 h-4" />
                             <h3 style={{ color: lightTheme.text }} className="text-xs font-black uppercase tracking-wider">設定組數</h3>
                           </div>
-                          <button onClick={() => setMockSets([...mockSets, { id: crypto.randomUUID(), weight: mockSets[mockSets.length-1]?.weight || 0, reps: mockSets[mockSets.length-1]?.reps || 10, completed: false }])} className="flex items-center gap-1 text-black text-[11px] font-black uppercase">
-                            <PlusCircle className="w-4 h-4" /> 加一組
-                          </button>
+                          <span className="text-[11px] font-bold text-slate-500">共 {mockSets.length} 組</span>
                         </div>
 
-                        <div className="space-y-3">
+                        <div className="grid grid-cols-[40px_1fr_1fr_44px] gap-1.5 items-center px-2 pt-1 text-[11px] font-black text-slate-500">
+                          <span className="text-center">組數</span>
+                          <span className="text-center">重量 (kg) · ±2.5</span>
+                          <span className="text-center">次數 · ±1</span>
+                          <span className="text-center">完成</span>
+                        </div>
+
+                        <div className="space-y-2.5">
                           {mockSets.map((set, index) => (
-                            <div key={set.id} className={`grid grid-cols-12 gap-1 sm:gap-2.5 items-center p-2.5 rounded-[22px] border transition-all ${set.completed ? 'bg-[#CCFF00] border-black shadow-xs' : 'bg-white border-black/5 shadow-sm'}`}>
-                              <div className="col-span-1 flex justify-center">
-                                <button onClick={() => setMockSets(mockSets.filter(s => s.id !== set.id))} className="text-black p-1 active:text-red-500">
-                                  <MinusCircle className="w-5 h-5" />
-                                </button>
-                              </div>
-                              <div className="col-span-1 text-base font-black text-black text-center">{index + 1}</div>
-                              
-                              <div className="col-span-4 flex items-center justify-center gap-1 sm:gap-2">
-                                <input 
-                                  type="number" 
-                                  value={set.weight || ''} 
-                                  placeholder="0" 
-                                  onChange={e => {
-                                    const nw = Number(e.target.value);
-                                    setMockSets(mockSets.map((s, i) => {
-                                      if (s.id === set.id) return { ...s, weight: nw };
-                                      if (index === 0) return { ...s, weight: nw };
-                                      return s;
-                                    }));
-                                  }} 
-                                  style={{ color: '#000000' }}
-                                  className="w-[44px] sm:w-[50px] bg-slate-100 rounded-xl py-2 text-center text-[16px] font-black outline-none border border-black/5 focus:border-black/20 transition-all shadow-inner [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none px-0.5" 
-                                />
-                                <span className="text-[10px] font-black text-black uppercase shrink-0">kg</span>
-                              </div>
-
-                              <div className="col-span-4 flex items-center justify-center gap-1 sm:gap-1.5">
-                                <input 
-                                  type="number" 
-                                  value={set.reps || ''} 
-                                  placeholder="0" 
-                                  onChange={e => setMockSets(mockSets.map(s => s.id === set.id ? { ...s, reps: Number(e.target.value) } : s))} 
-                                  style={{ color: '#000000' }}
-                                  className="w-[38px] sm:w-[46px] bg-slate-100 rounded-xl py-2 text-center text-[16px] font-black outline-none border border-black/5 focus:border-black/20 transition-all shadow-inner [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none px-0.5" 
-                                />
-                                <div className="flex flex-col justify-center items-center gap-0.5 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => setMockSets(mockSets.map(s => s.id === set.id ? { ...s, reps: (s.reps || 0) + 1 } : s))}
-                                    className="w-4 h-4 bg-slate-200 hover:bg-slate-300 active:bg-slate-400 rounded flex items-center justify-center text-black transition-all active:scale-90"
-                                    title="加1次"
-                                  >
-                                    <ChevronUp className="w-3 h-3 stroke-[3]" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setMockSets(mockSets.map(s => s.id === set.id ? { ...s, reps: Math.max(0, (s.reps || 0) - 1) } : s))}
-                                    className="w-4 h-4 bg-slate-200 hover:bg-slate-300 active:bg-slate-400 rounded flex items-center justify-center text-black transition-all active:scale-90"
-                                    title="減1次"
-                                  >
-                                    <ChevronDown className="w-3 h-3 stroke-[3]" />
-                                  </button>
-                                </div>
-                                <span className="text-[10px] font-black text-black uppercase shrink-0">rep</span>
-                              </div>
-
-                              <div className="col-span-2 flex justify-end">
-                                <button 
-                                  onClick={() => setMockSets(mockSets.map(s => s.id === set.id ? { ...s, completed: !s.completed } : s))} 
-                                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all active:scale-90 border shadow-xs ${set.completed ? 'bg-[#CCFF00] border-black text-black' : 'bg-slate-50 border-black/5 text-black'}`}
+                            <div key={set.id} className={`grid grid-cols-[40px_1fr_1fr_44px] gap-1.5 items-center p-2 rounded-2xl border transition-all ${set.completed ? 'bg-[#CCFF00]/25 border-black shadow-xs' : 'bg-white border-black/10 shadow-sm'}`}>
+                              <div className="flex flex-col items-center justify-center gap-0.5">
+                                <span className="text-sm font-black text-black tabular-nums leading-none">#{index + 1}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setMockSets(mockSets.filter(s => s.id !== set.id))}
+                                  className="w-7 h-6 flex items-center justify-center text-slate-400 active:text-red-500 transition-colors"
+                                  aria-label={`刪除此組 ${index + 1}`}
                                 >
-                                  <Check className="w-5 h-5 stroke-[3.5]" />
+                                  <MinusCircle className="w-4 h-4" />
                                 </button>
                               </div>
+
+                              <div className="flex items-center bg-slate-100 rounded-xl border border-black/10 overflow-hidden h-11">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nw = Math.max(0, Math.round(((set.weight || 0) - 2.5) * 10) / 10);
+                                    setMockSets(mockSets.map(s => (s.id === set.id || index === 0) ? { ...s, weight: nw } : s));
+                                  }}
+                                  className="w-8 h-full shrink-0 flex items-center justify-center text-black hover:bg-slate-200 active:bg-slate-300 transition-colors"
+                                  aria-label="減 2.5 公斤"
+                                >
+                                  <Minus className="w-3.5 h-3.5 stroke-[3]" />
+                                </button>
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  value={set.weight || ''}
+                                  placeholder="0"
+                                  onChange={e => {
+                                    const nw = Math.max(0, Number(e.target.value));
+                                    setMockSets(mockSets.map(s => (s.id === set.id || index === 0) ? { ...s, weight: nw } : s));
+                                  }}
+                                  style={{ color: '#000000' }}
+                                  className="w-full min-w-0 bg-transparent text-center text-[16px] font-black tabular-nums outline-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none px-0.5"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nw = Math.round(((set.weight || 0) + 2.5) * 10) / 10;
+                                    setMockSets(mockSets.map(s => (s.id === set.id || index === 0) ? { ...s, weight: nw } : s));
+                                  }}
+                                  className="w-8 h-full shrink-0 flex items-center justify-center text-black hover:bg-slate-200 active:bg-slate-300 transition-colors"
+                                  aria-label="加 2.5 公斤"
+                                >
+                                  <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                                </button>
+                              </div>
+
+                              <div className="flex items-center bg-slate-100 rounded-xl border border-black/10 overflow-hidden h-11">
+                                <button
+                                  type="button"
+                                  onClick={() => setMockSets(mockSets.map(s => s.id === set.id ? { ...s, reps: Math.max(0, (s.reps || 0) - 1) } : s))}
+                                  className="w-8 h-full shrink-0 flex items-center justify-center text-black hover:bg-slate-200 active:bg-slate-300 transition-colors"
+                                  aria-label="減 1 次"
+                                >
+                                  <Minus className="w-3.5 h-3.5 stroke-[3]" />
+                                </button>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  value={set.reps || ''}
+                                  placeholder="0"
+                                  onChange={e => setMockSets(mockSets.map(s => s.id === set.id ? { ...s, reps: Math.max(0, Number(e.target.value)) } : s))}
+                                  style={{ color: '#000000' }}
+                                  className="w-full min-w-0 bg-transparent text-center text-[16px] font-black tabular-nums outline-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield] appearance-none px-0.5"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setMockSets(mockSets.map(s => s.id === set.id ? { ...s, reps: (s.reps || 0) + 1 } : s))}
+                                  className="w-8 h-full shrink-0 flex items-center justify-center text-black hover:bg-slate-200 active:bg-slate-300 transition-colors"
+                                  aria-label="加 1 次"
+                                >
+                                  <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                                </button>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => setMockSets(mockSets.map(s => s.id === set.id ? { ...s, completed: !s.completed } : s))}
+                                className={`w-11 h-11 rounded-xl flex items-center justify-center transition-all active:scale-90 border-2 ${set.completed ? 'bg-black border-black text-[#CCFF00] shadow-md' : 'bg-white border-slate-900/45 text-slate-900/75 hover:border-black'}`}
+                                aria-label={set.completed ? '取消勾選' : '勾選此組'}
+                              >
+                                <Check className="w-5 h-5 stroke-[3.5]" />
+                              </button>
                             </div>
                           ))}
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setMockSets([...mockSets, { id: crypto.randomUUID(), weight: mockSets[mockSets.length-1]?.weight || 0, reps: mockSets[mockSets.length-1]?.reps || 10, completed: false }])}
+                          className="w-full h-11 rounded-2xl border-2 border-dashed border-black/20 hover:border-black/40 bg-slate-50/70 active:scale-[0.99] flex items-center justify-center gap-2 text-xs font-black text-black transition-all"
+                        >
+                          <PlusCircle className="w-4 h-4" /> 新增一組
+                        </button>
                       </div>
 
                       <div className="fixed bottom-8 left-0 right-0 z-50 px-6 max-w-md mx-auto">

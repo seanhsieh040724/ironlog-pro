@@ -19,7 +19,7 @@ struct ContentView: View {
             Color.white
                 .ignoresSafeArea()
 
-            // 主體 WKWebView
+            // 主體 WKWebView（保留頂部安全區域避免內容與 iOS 狀態列重疊，僅底部延伸至 Home Indicator）
             IronLogWebViewContainer(
                 url: webAppURL,
                 onInitialRenderReady: {
@@ -29,7 +29,7 @@ struct ContentView: View {
                     }
                 }
             )
-            .ignoresSafeArea()
+            .ignoresSafeArea(.container, edges: .bottom)
             .opacity(isNativeSplashActive ? 0.01 : 1.0)
 
             // 原生純白啟動遮罩：確保從 Launch Screen 到 Web Splash 之間無縫銜接

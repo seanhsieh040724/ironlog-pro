@@ -27,6 +27,7 @@ export interface Exercise {
 export interface WorkoutSession {
   id: string;
   startTime: number;
+  isActive?: boolean; // 是否已正式開始本次訓練（開始 → 新增動作 → 結束）
   timerStartedAt?: number | null; // 點擊「開始」或「繼續」時的時間戳記（暫停或未開始時為 null）
   timerAccumulatedMs?: number; // 暫停時已累積之毫秒數
   timerStatus?: 'idle' | 'running' | 'paused'; // 運動計時器狀態

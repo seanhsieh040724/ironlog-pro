@@ -143,7 +143,7 @@ export const ExercisePrChart: React.FC<ExercisePrChartProps> = ({
             className="px-6 py-3 rounded-xl bg-black hover:bg-slate-800 active:scale-95 text-[#CCFF00] font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer"
           >
             <Target className="w-4 h-4 stroke-[2.5]" />
-            <span>立即前往錄入訓練</span>
+            <span>立即前往記錄訓練</span>
           </button>
         )}
       </div>
@@ -166,7 +166,7 @@ export const ExercisePrChart: React.FC<ExercisePrChartProps> = ({
               <span className="text-xs font-black text-slate-500 uppercase">kg</span>
             </div>
             <span className="text-[11px] font-bold text-slate-500 mt-1 block">
-              完成次數：{single.bestReps} reps
+              完成次數：{single.bestReps} 次
             </span>
           </div>
 
@@ -295,7 +295,7 @@ export const ExercisePrChart: React.FC<ExercisePrChartProps> = ({
           </div>
           {activePoint && (
             <span className="text-xs font-black text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">
-              {activePoint.dateStr}: {activePoint.maxWeight} kg ({activePoint.bestReps} reps)
+              {activePoint.dateStr}: {activePoint.maxWeight} kg（{activePoint.bestReps} 次）
             </span>
           )}
         </div>

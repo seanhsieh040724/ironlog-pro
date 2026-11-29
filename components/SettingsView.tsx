@@ -12,7 +12,7 @@ import {
 } from '../services/storeKitBridge';
 import { 
   User, Camera, Edit3, Check, Award, Trophy, Crown, Flame, Sparkles, Calendar,
-  Globe, Scale, Download, Trash2, ChevronRight, CheckCircle2,
+  Globe, Scale, Download, Trash2, ChevronRight, ChevronLeft, CheckCircle2,
   Lock, X, UserCheck, Utensils, Calculator, FileText,
   Loader2
 } from 'lucide-react';
@@ -20,7 +20,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ProPaywall } from './ProPaywall';
 import { evaluateAllAchievements } from '../utils/achievements';
 
-export const SettingsView: React.FC = () => {
+export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const context = useContext(AppContext);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -377,8 +377,21 @@ export const SettingsView: React.FC = () => {
   return (
     <div className="space-y-6 pb-28 pt-2">
       {/* 頂部標題 */}
-      <div className="text-center pb-1">
+      <div className="flex items-center justify-between pb-1">
+        {onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-11 h-11 -ml-2 rounded-xl flex items-center justify-center text-slate-900 hover:bg-slate-100 active:scale-95 transition-all"
+            aria-label="返回"
+          >
+            <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
+          </button>
+        ) : (
+          <div className="w-11" />
+        )}
         <h1 className="text-2xl font-black text-slate-900 tracking-tight">設定</h1>
+        <div className="w-11" />
       </div>
 
       {/* 帳戶卡片 */}

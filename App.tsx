@@ -10,7 +10,7 @@ import { CalendarStrip } from './components/CalendarStrip';
 import { WorkoutSummaryModal } from './components/WorkoutSummaryModal';
 import { AchievementsView } from './components/AchievementsView';
 import { AppTab, WorkoutSession, BodyMetric, UserGoal, RoutineTemplate } from './types';
-import { Dumbbell, History, LayoutGrid, Calendar, Apple, Bot, Settings } from 'lucide-react';
+import { Dumbbell, History, LayoutGrid, Apple, Bot, Settings } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format, isSameDay } from 'date-fns';
 import { ContainerStyle, lightTheme } from './themeStyles';
@@ -36,6 +36,7 @@ export const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AppTab>('workout');
+  const [isExerciseDetailOpen, setIsExerciseDetailOpen] = useState(false);
   const [history, setHistory] = useState<WorkoutSession[]>([]);
   const [currentSession, setCurrentSession] = useState<WorkoutSession | null>(null);
   const [sessionForSummary, setSessionForSummary] = useState<WorkoutSession | null>(null);
@@ -102,7 +103,8 @@ const App: React.FC = () => {
       resetWorkoutScrollPosition();
       resetScrollToTop(true);
     } else {
-      // 切換至新分頁：立即重設捲動至頂端
+      // 切換至新分頁：立即重設捲動至頂端並退出詳情狀態
+      setIsExerciseDetailOpen(false);
       resetWorkoutScrollPosition();
       resetScrollToTop(false);
       setActiveTab(tab);
@@ -127,12 +129,45 @@ const App: React.FC = () => {
     const savedRoutines = localStorage.getItem('ironlog_v3_routines');
     if (savedRoutines) setCustomRoutines(JSON.parse(savedRoutines));
 
-    setCurrentSession({
-      id: crypto.randomUUID(),
-      startTime: Date.now(),
-      title: `${format(new Date(), 'MM/dd')} 訓練`,
-      exercises: []
-    });
+    const savedActiveSession = localStorage.getItem('ironlog_v3_active_session');
+    if (savedActiveSession) {
+      try {
+        const parsed = JSON.parse(savedActiveSession);
+        if (parsed && parsed.id) {
+          setCurrentSession(parsed);
+        } else {
+          setCurrentSession({
+            id: crypto.randomUUID(),
+            startTime: Date.now(),
+            isActive: false,
+            timerStatus: 'idle',
+            timerAccumulatedMs: 0,
+            title: `${format(new Date(), 'MM/dd')} 訓練`,
+            exercises: []
+          });
+        }
+      } catch {
+        setCurrentSession({
+          id: crypto.randomUUID(),
+          startTime: Date.now(),
+          isActive: false,
+          timerStatus: 'idle',
+          timerAccumulatedMs: 0,
+          title: `${format(new Date(), 'MM/dd')} 訓練`,
+          exercises: []
+        });
+      }
+    } else {
+      setCurrentSession({
+        id: crypto.randomUUID(),
+        startTime: Date.now(),
+        isActive: false,
+        timerStatus: 'idle',
+        timerAccumulatedMs: 0,
+        title: `${format(new Date(), 'MM/dd')} 訓練`,
+        exercises: []
+      });
+    }
     
     if ("Notification" in window) {
       if (Notification.permission === "default") {
@@ -165,9 +200,48 @@ const App: React.FC = () => {
     }
   }, [customRoutines, isLoaded]);
 
+  useEffect(() => {
+    if (isLoaded && currentSession) {
+      if (currentSession.isActive || currentSession.exercises.length > 0) {
+        localStorage.setItem('ironlog_v3_active_session', JSON.stringify(currentSession));
+      } else {
+        localStorage.removeItem('ironlog_v3_active_session');
+      }
+    }
+  }, [currentSession, isLoaded]);
+
   const triggerRestTimer = (seconds: number = 90) => {
     setRestTimer({ active: true, seconds });
   };
+
+  const handleStartWorkout = useCallback(() => {
+    const now = Date.now();
+    setCurrentSession(prev => ({
+      id: prev?.id || crypto.randomUUID(),
+      startTime: now,
+      isActive: true,
+      timerStartedAt: now,
+      timerAccumulatedMs: prev?.timerAccumulatedMs || 0,
+      timerStatus: 'running',
+      title: prev?.title || `${format(new Date(), 'MM/dd')} 訓練`,
+      exercises: prev?.exercises || []
+    }));
+  }, []);
+
+  const handleDiscardWorkout = useCallback(() => {
+    setRestTimer(prev => ({ ...prev, active: false }));
+    setIsExerciseDetailOpen(false);
+    localStorage.removeItem('ironlog_v3_active_session');
+    setCurrentSession({
+      id: crypto.randomUUID(),
+      startTime: Date.now(),
+      isActive: false,
+      timerStatus: 'idle',
+      timerAccumulatedMs: 0,
+      title: `${format(new Date(), 'MM/dd')} 訓練`,
+      exercises: []
+    });
+  }, []);
 
   const { unlockedList } = useMemo(() => evaluateAllAchievements(history), [history]);
   const userLevel = useMemo(() => calculateUserLevel(history, unlockedList), [history, unlockedList]);
@@ -220,10 +294,16 @@ const App: React.FC = () => {
     // 2. 觸發 iOS 原生風格輕微觸覺震動回饋（備援低調短促溫和提示音）
     triggerHapticSuccess();
 
-    // 3. 重設下一次訓練的空白 Session，並清除彈窗
+    // 3. 重設下一次訓練的空白 Session，並清除彈窗與休息計時器
+    setRestTimer(prev => ({ ...prev, active: false }));
+    setIsExerciseDetailOpen(false);
+    localStorage.removeItem('ironlog_v3_active_session');
     setCurrentSession({
       id: crypto.randomUUID(),
       startTime: Date.now(),
+      isActive: false,
+      timerStatus: 'idle',
+      timerAccumulatedMs: 0,
       title: `${format(new Date(), 'MM/dd')} 訓練`,
       exercises: []
     });
@@ -240,7 +320,7 @@ const App: React.FC = () => {
   const handleSaveAsRoutine = (session: WorkoutSession) => {
     const newRoutine: RoutineTemplate = {
       id: crypto.randomUUID(),
-      name: `${session.title} (轉錄)`,
+      name: `${session.title} (課表)`,
       exercises: session.exercises.map(ex => ({
         id: crypto.randomUUID(),
         name: ex.name,
@@ -338,47 +418,60 @@ const App: React.FC = () => {
             style={ContainerStyle} 
             className="flex flex-col max-w-md mx-auto relative overflow-hidden h-full h-[100dvh] w-full"
           >
+            {/* 頂部安全區域防護條：防止 iOS 狀態列與捲動內容重疊 */}
+            <div
+              aria-hidden="true"
+              className="fixed top-0 left-0 right-0 z-[90] bg-white/95 backdrop-blur-md pointer-events-none"
+              style={{ height: 'env(safe-area-inset-top, 0px)' }}
+            />
+
             <main 
               ref={mainRef} 
-              className="flex-1 pb-32 px-5 pt-16 overflow-y-auto no-scrollbar overscroll-y-contain"
+              className="flex-1 pb-40 px-4 overflow-y-auto no-scrollbar overscroll-y-contain"
               style={{ 
+                paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)',
                 overscrollBehaviorY: 'contain', 
                 WebkitOverflowScrolling: 'touch' 
               }}
             >
-              {/* 頂部固定日期標示與成就等級快捷入口 */}
-              {activeTab === 'workout' && (
-                <div className="flex items-center justify-between mt-4 mb-8 px-1 gap-3">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div style={{ backgroundColor: lightTheme.card }} className="w-12 h-12 rounded-2xl flex items-center justify-center border border-black/5 shadow-sm shrink-0">
-                      <Calendar className="w-6 h-6 text-black" />
-                    </div>
-                    <div className="min-w-0">
-                      <h1 style={{ color: lightTheme.text }} className="text-2xl sm:text-3xl font-black uppercase tracking-tighter leading-none truncate">
-                        {(() => {
-                          const d = new Date();
-                          const weekDays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
-                          return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${weekDays[d.getDay()]}`;
-                        })()}
-                      </h1>
-                      <p className="text-[11px] font-black text-black/60 uppercase tracking-[0.2em] mt-1.5 truncate">
-                        TODAY'S WORKOUT
-                      </p>
-                    </div>
+              {/* 頂部緊湊標頭：僅於主頁總覽顯示，進入動作詳情時隱藏以釋放垂直空間 */}
+              {activeTab === 'workout' && !isExerciseDetailOpen && (
+                <div className="flex items-center justify-between mb-4 px-0.5 gap-2">
+                  <div className="min-w-0">
+                    <h1 style={{ color: lightTheme.text }} className="text-xl sm:text-2xl font-black tracking-tight leading-none truncate">
+                      {(() => {
+                        const d = new Date();
+                        const weekDays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+                        return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${weekDays[d.getDay()]}`;
+                      })()}
+                    </h1>
                   </div>
 
-                  {/* 獨立小型等級徽章 */}
-                  <button 
-                    onClick={() => handleTabClick('achievements')}
-                    className="flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full bg-white border border-slate-200/90 hover:border-black/25 hover:bg-slate-50 active:scale-95 transition-all shadow-sm shrink-0 cursor-pointer"
-                    aria-label={`查看鋼鐵成就系統 - 目前等級 ${userLevel.levelFormatted}`}
-                    title={`成就殿堂 · 目前等級 ${userLevel.levelFormatted} (${userLevel.title})`}
-                  >
-                    <RankTierEmblem level={userLevel.level} size="xs" />
-                    <span className="text-xs sm:text-sm font-black tracking-tight text-slate-900 font-mono">
-                      {userLevel.levelFormatted}
-                    </span>
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {/* 等級與成就入口 */}
+                    <button 
+                      onClick={() => handleTabClick('achievements')}
+                      className="flex items-center gap-1.5 pl-1.5 pr-2.5 h-10 rounded-xl bg-white border border-slate-200/90 hover:border-black/25 hover:bg-slate-50 active:scale-95 transition-all shadow-2xs shrink-0 cursor-pointer"
+                      aria-label={`查看鋼鐵成就系統 - 目前等級 ${userLevel.levelFormatted}`}
+                      title={`成就殿堂 · 目前等級 ${userLevel.levelFormatted} (${userLevel.title})`}
+                    >
+                      <RankTierEmblem level={userLevel.level} size="xs" />
+                      <span className="text-xs font-black tracking-tight text-slate-900 font-mono tabular-nums">
+                        {userLevel.levelFormatted}
+                      </span>
+                    </button>
+
+                    {/* 設定入口（從底部移至頂部右上角，讓底部分頁精簡為 5 個） */}
+                    <button
+                      type="button"
+                      onClick={() => handleTabClick('settings')}
+                      className="w-10 h-10 rounded-xl bg-white border border-slate-200/90 hover:border-black/25 hover:bg-slate-50 active:scale-95 transition-all shadow-2xs flex items-center justify-center text-slate-800 shrink-0 cursor-pointer"
+                      aria-label="設定"
+                      title="設定"
+                    >
+                      <Settings className="w-5 h-5" />
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -397,7 +490,10 @@ const App: React.FC = () => {
                     <WorkoutView 
                       session={currentSession} 
                       onUpdate={setCurrentSession}
+                      onStartWorkout={handleStartWorkout}
+                      onDiscardWorkout={handleDiscardWorkout}
                       onFinish={handleSaveWorkout}
+                      onDetailOpenChange={setIsExerciseDetailOpen}
                     />
                   )}
                   {activeTab === 'history' && (
@@ -419,9 +515,14 @@ const App: React.FC = () => {
                   )}
                   {activeTab === 'routines' && <RoutineView 
                     onStartRoutine={(template) => {
+                      const now = Date.now();
                       const newSess: WorkoutSession = {
                         id: crypto.randomUUID(),
-                        startTime: Date.now(),
+                        startTime: now,
+                        isActive: true,
+                        timerStartedAt: now,
+                        timerAccumulatedMs: 0,
+                        timerStatus: 'running',
                         title: template.name,
                         exercises: template.exercises.map(te => ({
                           id: crypto.randomUUID(),
@@ -445,22 +546,22 @@ const App: React.FC = () => {
                   />}
                   {activeTab === 'diet' && <DietView />}
                   {activeTab === 'coach' && <CoachView />}
-                  {activeTab === 'settings' && <SettingsView />}
+                  {activeTab === 'settings' && <SettingsView onBack={() => handleTabClick('workout')} />}
                   {activeTab === 'achievements' && <AchievementsView onBack={() => handleTabClick('workout')} />}
                 </motion.div>
               </AnimatePresence>
             </main>
 
+            {/* 底部導覽列：符合 Apple HIG 建議上限（5 個分頁） */}
             <nav 
-              style={{ backgroundColor: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(20px)' }} 
-              className="fixed bottom-0 left-0 right-0 max-w-md mx-auto border-t border-black/5 safe-bottom z-50 px-2 py-4 flex justify-between items-center rounded-t-[40px] shadow-[0_-10px_40px_rgba(0,0,0,0.05)] select-none touch-none"
+              style={{ backgroundColor: 'rgba(255, 255, 255, 0.96)', backdropFilter: 'blur(20px)' }} 
+              className="fixed bottom-0 left-0 right-0 max-w-md mx-auto border-t border-black/8 safe-bottom z-50 px-2 py-2 grid grid-cols-5 items-center shadow-[0_-6px_24px_rgba(0,0,0,0.05)] select-none touch-none"
             >
               <TabButton active={activeTab === 'routines'} onClick={() => handleTabClick('routines')} icon={<LayoutGrid />} label="課表" />
               <TabButton active={activeTab === 'history'} onClick={() => handleTabClick('history')} icon={<History />} label="歷史" />
-              <TabButton active={activeTab === 'workout'} onClick={() => handleTabClick('workout')} icon={<Dumbbell />} label="主頁" />
-              <TabButton active={activeTab === 'diet'} onClick={() => handleTabClick('diet')} icon={<Apple />} label="飲食分析" />
+              <TabButton active={activeTab === 'workout'} onClick={() => handleTabClick('workout')} icon={<Dumbbell />} label="訓練" />
+              <TabButton active={activeTab === 'diet'} onClick={() => handleTabClick('diet')} icon={<Apple />} label="飲食" />
               <TabButton active={activeTab === 'coach'} onClick={() => handleTabClick('coach')} icon={<Bot />} label="教練" />
-              <TabButton active={activeTab === 'settings'} onClick={() => handleTabClick('settings')} icon={<Settings />} label="設定" />
             </nav>
 
             <RestTimer 
@@ -495,11 +596,17 @@ const App: React.FC = () => {
 };
 
 const TabButton = ({ active, onClick, icon, label }: any) => (
-  <button onClick={onClick} className={`flex flex-col items-center gap-1 transition-all w-[64px] ${active ? 'text-black' : 'text-black/60 hover:text-black'}`}>
-    <div className={`p-1.5 rounded-xl transition-all ${active ? 'bg-[#CCFF00] text-black shadow-xs' : 'text-stone-500'}`}>
+  <button
+    type="button"
+    onClick={onClick}
+    className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] transition-all cursor-pointer ${active ? 'text-black' : 'text-black/55 hover:text-black'}`}
+  >
+    <div className={`px-3 py-1 rounded-xl transition-all ${active ? 'bg-[#CCFF00] text-black shadow-2xs' : 'text-stone-500'}`}>
       {React.cloneElement(icon, { className: `w-5 h-5 ${active ? 'stroke-[2.5]' : 'stroke-2'}` })}
     </div>
-    <span className={`text-[9px] font-black tracking-tight leading-tight transition-all ${active ? 'text-black font-black' : 'text-black/60'}`}>{label}</span>
+    <span className={`text-[10px] tracking-tight leading-tight whitespace-nowrap transition-all ${active ? 'text-black font-black' : 'text-black/60 font-bold'}`}>
+      {label}
+    </span>
   </button>
 );
 
