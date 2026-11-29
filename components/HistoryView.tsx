@@ -1,20 +1,10 @@
-import React, { useState, useMemo, useContext } from 'react';
-import { WorkoutSession } from '../types';
-import {
-  CORE_MUSCLE_GROUPS,
-  CoreMuscleGroup,
-  getExerciseMuscleAttribution,
-  getMuscleGroupDisplay
-} from '../utils/fitnessMath';
-import {
-  BarChart3, Trash2, CalendarDays, Timer, Save, Check, ChevronLeft, ChevronRight,
-  Clock, X, Lock, Sparkles, ChevronDown, ChevronUp, Dumbbell
-} from 'lucide-react';
+import React, { useState, useMemo, useCallback, useEffect, useContext } from 'react';
+import { WorkoutSession, MuscleGroup, ExerciseEntry, SetEntry } from '../types';
+import { getMuscleGroupDisplay, getMuscleGroup } from '../utils/fitnessMath';
+import { Activity, BarChart3, Trash2, CalendarDays, Timer, Save, Check, ChevronLeft, ChevronRight, Clock, ArrowLeft, X, Loader2, Dumbbell, Lock, Sparkles, Trophy } from 'lucide-react';
 import { AppContext } from '../App';
-import {
-  isSameDay, format, startOfWeek, endOfWeek, eachDayOfInterval, addWeeks, startOfMonth, endOfMonth
-} from 'date-fns';
-import { BodyMuscleMap, MuscleLoadInfo, LoadLevel, LEVEL_COLORS } from './BodyMuscleMap';
+import { isSameDay, format, startOfWeek, endOfWeek, eachDayOfInterval, subWeeks, addWeeks, startOfMonth, endOfMonth, startOfYear } from 'date-fns';
+import { BodyMuscleMap, MuscleLoadInfo, LoadLevel } from './BodyMuscleMap';
 import { motion, AnimatePresence } from 'framer-motion';
 import { lightTheme } from '../themeStyles';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, Label } from 'recharts';
@@ -29,33 +19,13 @@ interface HistoryViewProps {
   onSaveAsRoutine: (session: WorkoutSession) => void;
 }
 
-const getSessionDurationMinutes = (s: WorkoutSession): number => {
-  if (s.timerAccumulatedMs && s.timerAccumulatedMs > 0) {
-    return Math.max(1, Math.round(s.timerAccumulatedMs / 60000));
-  }
-  if (s.endTime && s.startTime && s.endTime > s.startTime) {
-    const mins = Math.round((s.endTime - s.startTime) / 60000);
-    return mins > 0 ? mins : 0;
-  }
-  return 0;
-};
-
-export const HistoryView: React.FC<HistoryViewProps> = ({
-  history,
-  selectedDate,
-  onUpdateHistory,
-  onSaveAsRoutine
-}) => {
+export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate, onUpdateHistory, onSaveAsRoutine }) => {
   const context = useContext(AppContext);
   const entitlement = useEntitlement();
-
-  const [historySubTab, setHistorySubTab] = useState<'daily' | 'analysis'>('daily');
-  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [showPaywall, setShowPaywall] = useState(false);
   const [analysisPeriod, setAnalysisPeriod] = useState<'week' | 'month'>('week');
-  const [selectedVolumeMuscle, setSelectedVolumeMuscle] = useState<CoreMuscleGroup | null>(null);
+  const [selectedVolumeMuscle, setSelectedVolumeMuscle] = useState<MuscleGroup | null>(null);
   const [chartWeekOffset, setChartWeekOffset] = useState(0);
-  const [confirmDelete, setConfirmDelete] = useState<{ sessionId: string; exerciseId?: string } | null>(null);
 
   const chartWeekStart = useMemo(() => {
     return startOfWeek(addWeeks(new Date(), chartWeekOffset), { weekStartsOn: 1 });
@@ -65,17 +35,21 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     const start = chartWeekStart;
     const end = endOfWeek(start, { weekStartsOn: 1 });
     const days = eachDayOfInterval({ start, end });
-    const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
 
-    return days.map((day) => {
-      const daySessions = history.filter((s) => isSameDay(new Date(s.startTime), day));
+    return days.map(day => {
+      const daySessions = history.filter(s => isSameDay(new Date(s.startTime), day));
       let dayMinutes = 0;
-      daySessions.forEach((s) => {
-        dayMinutes += getSessionDurationMinutes(s);
+      daySessions.forEach(s => {
+        const beginTime = s.timerStartedAt || s.startTime;
+        const doneTime = s.endTime || s.startTime;
+        dayMinutes += Math.max(0, Math.round((doneTime - beginTime) / 60000));
       });
 
+      const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+      const dayIndex = day.getDay();
+
       return {
-        name: dayNames[day.getDay()],
+        name: dayNames[dayIndex],
         date: format(day, 'MM/dd'),
         minutes: dayMinutes,
         isCurrent: isSameDay(day, new Date()),
@@ -84,712 +58,673 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     });
   }, [history, chartWeekStart, selectedDate]);
 
-  // 篩選該日期有實際完成組數的獨立訓練紀錄
-  const daySessions = useMemo(() => {
-    return history
-      .filter((s) => isSameDay(new Date(s.startTime), selectedDate))
-      .map((session) => {
-        const exercisesWithDoneSets = session.exercises
-          .map((ex) => ({
-            ...ex,
-            completedSets: ex.sets.filter((set) => set.completed)
-          }))
-          .filter((ex) => ex.completedSets.length > 0);
+  const filteredHistory = useMemo(() => 
+    history.filter(s => isSameDay(new Date(s.startTime), selectedDate)),
+  [history, selectedDate]);
 
-        const totalCompletedSets = exercisesWithDoneSets.reduce(
-          (sum, ex) => sum + ex.completedSets.length,
-          0
-        );
-        const totalVolume = exercisesWithDoneSets.reduce(
-          (sum, ex) => sum + ex.completedSets.reduce((s, set) => s + set.weight * set.reps, 0),
-          0
-        );
-        const durationMinutes = getSessionDurationMinutes(session);
+  const dailyStats = useMemo(() => {
+    if (filteredHistory.length === 0) return null;
+    
+    let totalMinutes = 0;
+    let totalExercises: ExerciseEntry[] = [];
+    
+    filteredHistory.forEach(s => {
+      const beginTime = s.timerStartedAt || s.startTime;
+      const doneTime = s.endTime || s.startTime;
+      totalMinutes += Math.max(0, Math.round((doneTime - beginTime) / 60000));
+      totalExercises = [...totalExercises, ...s.exercises];
+    });
 
-        return {
-          session,
-          exercisesWithDoneSets,
-          totalCompletedSets,
-          totalVolume,
-          durationMinutes
-        };
-      })
-      .filter((item) => item.totalCompletedSets > 0);
-  }, [history, selectedDate]);
+    return {
+      totalMinutes,
+      totalExercises,
+      sessionCount: filteredHistory.length
+    };
+  }, [filteredHistory]);
 
-  const executeDeleteSession = (sessionId: string) => {
-    onUpdateHistory((prev) => prev.filter((s) => s.id !== sessionId));
-    setConfirmDelete(null);
-    context?.showToast('已刪除該次訓練紀錄', 'info');
+  const [confirmDelete, setConfirmDelete] = useState<{ sessionId: string, exerciseId: string } | null>(null);
+
+  const handleDeleteSession = (sessionId: string) => {
+    if (window.confirm('確定要永久刪除這筆訓練紀錄嗎？此動作無法復原。')) {
+      onUpdateHistory(prev => prev.filter(s => s.id !== sessionId));
+    }
   };
 
   const executeDeleteExercise = (sessionId: string, exerciseId: string) => {
-    onUpdateHistory((prev) =>
-      prev
-        .map((session) => {
-          if (session.id !== sessionId) return session;
-          return {
-            ...session,
-            exercises: session.exercises.filter((ex) => ex.id !== exerciseId)
-          };
-        })
-        .filter((session) => session.exercises.some((ex) => ex.sets.some((s) => s.completed)))
-    );
+    onUpdateHistory(prev => {
+      return prev.map(session => {
+        if (session.id !== sessionId) return session;
+        return {
+          ...session,
+          exercises: session.exercises.filter(ex => ex.id !== exerciseId)
+        };
+      }).filter(session => session.exercises.length > 0);
+    });
     setConfirmDelete(null);
-    context?.showToast('已刪除該筆動作紀錄', 'info');
   };
 
-  // 嚴格對齊 6 大核心肌群、僅計入已完成組數、清楚區分主要與次要協同肌群
+  const handleSaveDayAsRoutine = () => {
+    if (!dailyStats) return;
+    
+    const combinedSession: WorkoutSession = {
+      id: 'combined-' + selectedDate.getTime(),
+      title: `${format(selectedDate, 'MM/dd')} 訓練課表`,
+      startTime: selectedDate.getTime(),
+      exercises: dailyStats.totalExercises
+    };
+    
+    onSaveAsRoutine(combinedSession);
+  };
+
+  const muscleGroupsList: MuscleGroup[] = ['chest', 'arms', 'back', 'core', 'quads', 'glutes', 'shoulders', 'fullbody'];
+
   const volumeAnalysis = useMemo(() => {
     const now = new Date();
-    const start = analysisPeriod === 'week' ? startOfWeek(now, { weekStartsOn: 1 }) : startOfMonth(now);
-    const end = analysisPeriod === 'week' ? endOfWeek(now, { weekStartsOn: 1 }) : endOfMonth(now);
+    let start: Date;
+    let end: Date;
+    if (analysisPeriod === 'week') {
+      start = startOfWeek(now, { weekStartsOn: 1 });
+      end = endOfWeek(now, { weekStartsOn: 1 });
+    } else {
+      // 真正的「本月」時間區間 (當月 1 號 00:00 至 當月底 23:59:59)
+      start = startOfMonth(now);
+      end = endOfMonth(now);
+    }
 
-    const periodHistory = history.filter(
-      (s) => s.startTime >= start.getTime() && s.startTime <= end.getTime()
-    );
+    const startMs = start.getTime();
+    const endMs = end.getTime();
 
-    const stats: Record<
-      CoreMuscleGroup,
-      {
-        primarySets: number;
-        secondarySets: number;
-        primaryExercises: Record<string, number>;
-        secondaryExercises: Record<string, number>;
-      }
-    > = {
-      chest: { primarySets: 0, secondarySets: 0, primaryExercises: {}, secondaryExercises: {} },
-      back: { primarySets: 0, secondarySets: 0, primaryExercises: {}, secondaryExercises: {} },
-      shoulders: { primarySets: 0, secondarySets: 0, primaryExercises: {}, secondaryExercises: {} },
-      quads: { primarySets: 0, secondarySets: 0, primaryExercises: {}, secondaryExercises: {} },
-      arms: { primarySets: 0, secondarySets: 0, primaryExercises: {}, secondaryExercises: {} },
-      core: { primarySets: 0, secondarySets: 0, primaryExercises: {}, secondaryExercises: {} }
+    const periodHistory = history.filter(s => s.startTime >= startMs && s.startTime <= endMs);
+
+    const stats: Record<MuscleGroup, {
+      sets: number;
+      exercises: Record<string, number>;
+    }> = {
+      chest: { sets: 0, exercises: {} },
+      back: { sets: 0, exercises: {} },
+      quads: { sets: 0, exercises: {} },
+      hamstrings: { sets: 0, exercises: {} },
+      shoulders: { sets: 0, exercises: {} },
+      arms: { sets: 0, exercises: {} },
+      core: { sets: 0, exercises: {} },
+      glutes: { sets: 0, exercises: {} },
+      fullbody: { sets: 0, exercises: {} }
     };
 
-    periodHistory.forEach((session) => {
-      session.exercises.forEach((ex) => {
-        // 僅統計真正勾選完成的組數
-        const completedCount = ex.sets.filter((s) => s.completed).length;
-        if (completedCount === 0) return;
-
-        const { primary, secondary } = getExerciseMuscleAttribution(ex.name, ex.muscleGroup);
-        stats[primary].primarySets += completedCount;
-        stats[primary].primaryExercises[ex.name] =
-          (stats[primary].primaryExercises[ex.name] || 0) + completedCount;
-
-        secondary.forEach((secGroup) => {
-          if (secGroup !== primary) {
-            stats[secGroup].secondarySets += completedCount;
-            stats[secGroup].secondaryExercises[ex.name] =
-              (stats[secGroup].secondaryExercises[ex.name] || 0) + completedCount;
-          }
-        });
+    periodHistory.forEach(session => {
+      session.exercises.forEach(ex => {
+        let mg: MuscleGroup = ex.muscleGroup || getMuscleGroup(ex.name);
+        const n = ex.name.toLowerCase();
+        if (n.includes('硬舉') || n.includes('deadlift') || n.includes('波比') || n.includes('burpee') || n.includes('壺鈴') || n.includes('swing') || n.includes('全身') || mg === 'fullbody') {
+          stats.fullbody.sets += ex.sets.length;
+          stats.fullbody.exercises[ex.name] = (stats.fullbody.exercises[ex.name] || 0) + ex.sets.length;
+        }
+        // 統整腿部 (膕繩或 legs 歸入 quads 腿部)
+        if (mg === 'hamstrings' || (mg as string) === 'legs') {
+          mg = 'quads';
+        }
+        if (!stats[mg]) {
+          stats[mg] = { sets: 0, exercises: {} };
+        }
+        const count = ex.sets.length;
+        stats[mg].sets += count;
+        stats[mg].exercises[ex.name] = (stats[mg].exercises[ex.name] || 0) + count;
       });
     });
 
     const isMonthly = analysisPeriod === 'month';
-    const muscleMapData = {} as Record<CoreMuscleGroup, MuscleLoadInfo>;
+    const muscleMapData: Record<MuscleGroup, MuscleLoadInfo> = {} as any;
 
-    CORE_MUSCLE_GROUPS.forEach(({ key, label, en }) => {
-      const totalPrimarySets = stats[key].primarySets;
-      const evalSets = isMonthly ? totalPrimarySets / 4 : totalPrimarySets;
-
+    (Object.keys(stats) as MuscleGroup[]).forEach(g => {
+      const totalSets = stats[g].sets;
+      // 月度判定標準：月總組數 ÷ 4 = 平均每週組數
+      const evalSets = isMonthly ? totalSets / 4 : totalSets;
       let level: LoadLevel = 'none';
       let levelLabel = '未訓練';
+      let color = '#CBD5E1';
 
-      if (totalPrimarySets === 0) {
+      if (totalSets === 0) {
         level = 'none';
         levelLabel = '未訓練';
-      } else if (evalSets <= 6) {
+        color = '#CBD5E1';
+      } else if (evalSets <= 10) {
         level = 'light';
-        levelLabel = '輕量';
-      } else if (evalSets <= 12) {
+        levelLabel = '輕量等級';
+        color = '#22C55E';
+      } else if (evalSets <= 15) {
         level = 'moderate';
-        levelLabel = '適中';
+        levelLabel = '適中等級';
+        color = '#F97316';
       } else {
         level = 'exhausted';
-        levelLabel = '高容量';
+        levelLabel = '力竭等級';
+        color = '#EF4444';
       }
 
-      muscleMapData[key] = {
-        group: key,
-        nameCn: label,
-        nameEn: en,
-        sets: totalPrimarySets,
-        secondarySets: stats[key].secondarySets,
+      const d = getMuscleGroupDisplay(g);
+
+      muscleMapData[g] = {
+        group: g,
+        nameCn: d.cn,
+        nameEn: d.en,
+        sets: totalSets,
         evalSets,
         level,
         levelLabel,
-        color: LEVEL_COLORS[level].fill,
-        textColor: level === 'none' ? '#64748B' : '#3F6212'
+        color
       };
     });
 
-    return { stats, muscleMapData, isMonthly };
+    return {
+      stats,
+      muscleMapData,
+      isMonthly
+    };
   }, [history, analysisPeriod]);
 
   return (
-    <div className="space-y-5 pb-10">
-      {/* 歷史次分頁切換：清楚區分「當日紀錄」與「容量與趨勢分析」 */}
-      <div className="bg-slate-100 p-1 rounded-2xl flex items-center gap-1 border border-black/5">
-        <button
-          type="button"
-          onClick={() => setHistorySubTab('daily')}
-          className={`flex-1 min-h-[42px] rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 ${
-            historySubTab === 'daily' ? 'bg-black text-white shadow-xs' : 'text-slate-600 hover:text-black'
-          }`}
-        >
-          <CalendarDays className="w-4 h-4" />
-          <span>當日訓練紀錄</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setHistorySubTab('analysis')}
-          className={`flex-1 min-h-[42px] rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 ${
-            historySubTab === 'analysis' ? 'bg-black text-white shadow-xs' : 'text-slate-600 hover:text-black'
-          }`}
-        >
-          <BarChart3 className="w-4 h-4" />
-          <span>肌群與趨勢分析</span>
-        </button>
-      </div>
-
-      {historySubTab === 'daily' ? (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-lg font-black text-slate-900">
-              {format(selectedDate, 'MM月dd日')} 訓練紀錄
-            </h2>
-            <span className="text-xs font-bold text-slate-500">
-              共 {daySessions.length} 場完成
-            </span>
+    <div className="space-y-10">
+      <div className="space-y-6">
+        <div className="flex items-center justify-between px-2">
+          <div className="flex items-center gap-3 text-slate-400">
+             <CalendarDays className="w-5 h-5 text-black" />
+             <h2 style={{ color: lightTheme.text }} className="text-xl font-black tracking-tighter uppercase pr-2">
+               訓練日報 <span className="text-black">/ {format(selectedDate, 'MM.dd')}</span>
+             </h2>
           </div>
+          <button
+            onClick={() => context?.navigateTab && context.navigateTab('achievements')}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-black text-[#CCFF00] hover:bg-black/90 active:scale-95 text-xs font-black transition-all shadow-xs"
+            title="查看鋼鐵成就系統"
+          >
+            <Trophy className="w-3.5 h-3.5 fill-[#CCFF00]" />
+            <span>成就系統</span>
+          </button>
+        </div>
 
-          {daySessions.length === 0 ? (
-            <div
+        <AnimatePresence mode="popLayout">
+          {!dailyStats ? (
+            <motion.div 
+              initial={{ opacity: 0, y: 10 }} 
+              animate={{ opacity: 1, y: 0 }} 
               style={{ backgroundColor: lightTheme.card }}
-              className="py-12 px-6 flex flex-col items-center justify-center rounded-[28px] border border-black/5 text-center space-y-3"
+              className="py-16 flex flex-col items-center justify-center rounded-[40px] border border-black/5 shadow-sm"
             >
-              <div className="w-14 h-14 rounded-2xl bg-white border border-black/5 flex items-center justify-center text-slate-400">
-                <Dumbbell className="w-7 h-7" />
+              <div style={{ backgroundColor: lightTheme.bg }} className="w-16 h-16 rounded-full flex items-center justify-center mb-5 text-slate-100 shadow-inner">
+                <Activity className="w-8 h-8" />
               </div>
-              <div>
-                <p className="text-sm font-black text-slate-800">這一天沒有完成的訓練紀錄</p>
-                <p className="text-xs text-slate-500 mt-1">點選月曆上標記螢光綠的日期，即可查看過去的訓練細節。</p>
-              </div>
-            </div>
+              <p className="text-[12px] font-black uppercase tracking-[0.3em] text-black">這天沒有訓練紀錄</p>
+            </motion.div>
           ) : (
-            <div className="space-y-4">
-              {daySessions.map(({ session, exercisesWithDoneSets, totalCompletedSets, totalVolume, durationMinutes }) => {
-                const isExpanded = expandedSessionId === null ? daySessions.length === 1 : expandedSessionId === session.id;
-                const isConfirmingSessionDelete =
-                  confirmDelete?.sessionId === session.id && !confirmDelete.exerciseId;
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              style={{ backgroundColor: lightTheme.bg }}
+              className="rounded-[44px] p-8 border border-black/5 space-y-7 shadow-xl relative overflow-hidden group"
+            >
+              <div className="flex justify-between items-start">
+                <div className="space-y-2">
+                  <h4 style={{ color: lightTheme.text }} className="text-xl font-black uppercase leading-tight pr-3">當日總訓練</h4>
+                  <div className="flex flex-wrap items-center gap-3 mt-2">
+                    <span style={{ backgroundColor: lightTheme.card, color: lightTheme.text }} className="flex items-center gap-2 border border-black/5 px-3 py-1.5 rounded-xl text-sm font-black shadow-inner">
+                      <Timer className="w-3.5 h-3.5 text-black" /> {dailyStats.totalMinutes} 分鐘
+                    </span>
+                    <span style={{ backgroundColor: lightTheme.card, color: '#000000' }} className="border border-black/5 px-3 py-1.5 rounded-xl text-sm font-black text-black">
+                      {dailyStats.totalExercises.length} 項動作
+                    </span>
+                  </div>
+                </div>
+                <div style={{ backgroundColor: lightTheme.accent }} className="w-14 h-14 rounded-2xl flex items-center justify-center text-black shadow-lg">
+                   <Activity className="w-7 h-7" />
+                </div>
+              </div>
 
-                return (
-                  <div
-                    key={session.id}
-                    className="bg-white rounded-[28px] p-5 border border-black/8 shadow-sm space-y-4"
-                  >
-                    {/* 單場訓練標頭（可點擊展開／收合） */}
-                    <div className="flex items-start justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedSessionId((prev) =>
-                            prev === session.id ? '__none__' : session.id
-                          )
-                        }
-                        className="flex-1 min-w-0 text-left"
-                      >
-                        <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                          <span>{format(new Date(session.startTime), 'HH:mm')} 開始</span>
-                          {durationMinutes > 0 && (
-                            <>
-                              <span>·</span>
-                              <span className="inline-flex items-center gap-1 text-slate-700">
-                                <Timer className="w-3.5 h-3.5" /> {durationMinutes} 分鐘
-                              </span>
-                            </>
-                          )}
-                        </div>
-                        <h3 className="text-lg font-black text-slate-900 mt-1 leading-snug break-words">
-                          {session.title}
-                        </h3>
-                        <div className="flex flex-wrap items-center gap-2 mt-2">
-                          <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-xs font-bold text-slate-800">
-                            {exercisesWithDoneSets.length} 個動作
-                          </span>
-                          <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-xs font-bold text-slate-800">
-                            {totalCompletedSets} 組完成
-                          </span>
-                          <span className="px-2.5 py-1 rounded-xl bg-[#CCFF00]/35 text-xs font-bold text-[#3F6212]">
-                            {totalVolume.toLocaleString()} kg
-                          </span>
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedSessionId((prev) =>
-                              (prev === null && daySessions.length === 1) || prev === session.id
-                                ? '__none__'
-                                : session.id
-                            )
-                          }
-                          className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center"
-                          aria-label={isExpanded ? '收合訓練明細' : '展開訓練明細'}
-                        >
-                          {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDelete({ sessionId: session.id })}
-                          className="w-10 h-10 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center"
-                          aria-label="刪除整場訓練紀錄"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+              <div className="space-y-7">
+                {filteredHistory.map((session) => (
+                  <div key={session.id} className="space-y-4">
+                    <div className="flex items-center px-2">
+                       <span className="text-[10px] font-black text-black uppercase tracking-widest">
+                         {format(new Date(session.startTime), 'HH:mm')} 開始
+                       </span>
                     </div>
-
-                    {isConfirmingSessionDelete && (
-                      <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-rose-800">確定永久刪除此場訓練？</span>
-                        <div className="flex gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete(null)}
-                            className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-xs font-bold text-slate-700"
-                          >
-                            取消
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => executeDeleteSession(session.id)}
-                            className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold"
-                          >
-                            刪除
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* 動作明細清單（保留與主頁完全一致的 ExerciseSmallGif 縮圖） */}
-                    <AnimatePresence initial={false}>
-                      {isExpanded && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: 'auto', opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          className="overflow-hidden space-y-3 pt-1"
-                        >
-                          {exercisesWithDoneSets.map((ex) => (
-                            <div
-                              key={ex.id}
-                              style={{ backgroundColor: lightTheme.card }}
-                              className="p-3.5 rounded-2xl border border-black/5 space-y-2.5 relative overflow-hidden"
-                            >
-                              {confirmDelete?.sessionId === session.id &&
-                                confirmDelete?.exerciseId === ex.id && (
-                                  <div className="absolute inset-0 z-20 bg-rose-600/95 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center rounded-2xl">
-                                    <p className="text-white font-black text-sm mb-3">確定刪除此動作紀錄？</p>
-                                    <div className="flex gap-2 w-full max-w-[240px]">
-                                      <button
-                                        type="button"
-                                        onClick={() => executeDeleteExercise(session.id, ex.id)}
-                                        className="flex-1 min-h-[40px] bg-white text-rose-600 rounded-xl font-black text-xs"
-                                      >
-                                        確認刪除
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setConfirmDelete(null)}
-                                        className="flex-1 min-h-[40px] bg-black/25 text-white rounded-xl font-bold text-xs"
-                                      >
-                                        取消
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
-
-                              <div className="flex items-center gap-3 pr-9">
-                                <div className="w-[54px] h-[54px] rounded-[14px] overflow-hidden bg-white border border-black/5 shrink-0 flex items-center justify-center shadow-xs">
-                                  <ExerciseSmallGif name={ex.name} />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <span className="text-[15px] font-black text-slate-900 leading-snug block truncate">
-                                    {ex.name}
-                                  </span>
-                                  <span className="text-xs font-semibold text-slate-500 mt-0.5 block">
-                                    {getMuscleGroupDisplay(ex.muscleGroup).cn} · {ex.completedSets.length} 組完成
-                                  </span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDelete({ sessionId: session.id, exerciseId: ex.id })}
-                                  className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center border border-black/5"
-                                  aria-label={`刪除 ${ex.name}`}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-
-                              <div className="space-y-1.5">
-                                {ex.completedSets.map((set, sIdx) => (
-                                  <div
-                                    key={set.id}
-                                    className="flex items-center justify-between py-1.5 px-3 bg-white rounded-xl border border-black/5"
+                    <div className="space-y-3.5">
+                      {session.exercises.map(ex => (
+                        <div key={ex.id} style={{ backgroundColor: lightTheme.card }} className="p-3.5 sm:p-4 rounded-[22px] border border-black/5 shadow-xs space-y-3 relative overflow-hidden group">
+                          {/* 刪除確認遮罩 */}
+                          <AnimatePresence>
+                            {confirmDelete?.exerciseId === ex.id && (
+                              <motion.div 
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                className="absolute inset-0 z-[110] bg-red-600/95 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center rounded-[22px]"
+                              >
+                                <p className="text-white font-black text-base sm:text-lg mb-3 uppercase tracking-tight">確定要刪除此動作？</p>
+                                <div className="flex gap-2.5 w-full max-w-[280px]">
+                                  <button 
+                                    onClick={() => executeDeleteExercise(session.id, ex.id)}
+                                    className="flex-1 bg-white text-red-600 py-2 sm:py-2.5 rounded-xl font-black uppercase text-xs sm:text-sm active:scale-95 transition-all shadow-sm"
                                   >
-                                    <div className="flex items-center gap-3">
-                                      <span className="text-xs font-bold text-slate-500 w-6">#{sIdx + 1}</span>
-                                      <span className="text-sm font-black text-slate-900 tabular-nums">
-                                        {set.weight} <span className="text-xs font-bold text-slate-500">kg</span>
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-2.5">
-                                      <span className="text-sm font-black text-slate-900 tabular-nums">
-                                        {set.reps} <span className="text-xs font-bold text-slate-500">次</span>
-                                      </span>
-                                      <div className="w-5 h-5 rounded-md bg-[#CCFF00] text-black flex items-center justify-center">
-                                        <Check className="w-3 h-3 stroke-[3]" />
-                                      </div>
-                                    </div>
-                                  </div>
-                                ))}
+                                    確認刪除
+                                  </button>
+                                  <button 
+                                    onClick={() => setConfirmDelete(null)}
+                                    className="flex-1 bg-black/30 text-white py-2 sm:py-2.5 rounded-xl font-black uppercase text-xs sm:text-sm active:scale-95 transition-all"
+                                  >
+                                    取消
+                                  </button>
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+
+                          {/* 動作卡片右上角紅色垃圾桶（更深紅色、清晰醒目） */}
+                          <button 
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setConfirmDelete({ sessionId: session.id, exerciseId: ex.id });
+                            }}
+                            className="absolute top-2.5 right-2.5 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center text-red-600 hover:text-red-700 active:scale-75 transition-all z-[100] cursor-pointer bg-red-100 hover:bg-red-200/90 rounded-full border border-red-200 shadow-xs"
+                            title="刪除此動作"
+                          >
+                            <Trash2 className="w-4 h-4 stroke-[2.3]" />
+                          </button>
+                          
+                          {/* 動作名稱與縮圖（與主頁動作清單保持一致的 ExerciseSmallGif 與圓角尺寸規格） */}
+                          <div className="flex items-center gap-3.5 pr-8">
+                            <div 
+                              style={{ 
+                                width: '54px', 
+                                height: '54px', 
+                                minWidth: '54px', 
+                                minHeight: '54px', 
+                                maxWidth: '54px', 
+                                maxHeight: '54px',
+                                flexShrink: 0,
+                                borderRadius: '14px',
+                                overflow: 'hidden'
+                              }}
+                              className="bg-slate-100 border border-black/5 shrink-0 flex items-center justify-center shadow-xs"
+                            >
+                              <ExerciseSmallGif name={ex.name} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <span style={{ color: lightTheme.text }} className="text-[16px] font-black uppercase tracking-tight leading-snug py-0.5 block truncate">
+                                {ex.name}
+                              </span>
+                              <div className="text-[11px] font-black text-black uppercase tracking-wider mt-0.5">
+                                {getMuscleGroupDisplay(ex.muscleGroup).cn} • {ex.sets.length} 組
                               </div>
                             </div>
-                          ))}
-
-                          <button
-                            type="button"
-                            onClick={() => onSaveAsRoutine(session)}
-                            className="w-full min-h-[46px] rounded-2xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-xs flex items-center justify-center gap-2 border border-black/10 active:scale-[0.98] transition-all"
-                          >
-                            <Save className="w-4 h-4" /> 將本次訓練存為自訂課表
-                          </button>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                          </div>
+                          
+                          {/* 各組數據列表（#1 改為黑色、間距收斂） */}
+                          <div className="grid grid-cols-1 gap-1.5">
+                            {ex.sets.map((set, sIdx) => (
+                              <div key={set.id} className="flex items-center justify-between py-1.5 px-3 bg-white/60 rounded-xl border border-black/[0.03]">
+                                <div className="flex items-center gap-2.5">
+                                  <span className="text-[12px] font-black text-black w-6 shrink-0">#{sIdx + 1}</span>
+                                  <div className="flex items-center gap-1">
+                                    <span style={{ color: lightTheme.text }} className="text-base font-black">{set.weight}</span>
+                                    <span className="text-[10px] font-black text-black uppercase">kg</span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                  <div className="flex items-center gap-1">
+                                    <span style={{ color: lightTheme.text }} className="text-base font-black">{set.reps}</span>
+                                    <span className="text-[10px] font-black text-black uppercase">reps</span>
+                                  </div>
+                                  <div className={`w-5 h-5 rounded-md flex items-center justify-center ${set.completed ? 'bg-[#CCFF00] text-black' : 'bg-slate-100 text-slate-300'}`}>
+                                    <Check className="w-3 h-3 stroke-[3.5]" />
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      ) : (
-        /* ================= 肌群容量分布與每週時數分析 ================= */
-        <div className="space-y-5">
-          {/* 訓練容量分布卡片 */}
-          <div className="bg-white rounded-[28px] p-5 border border-black/8 shadow-sm space-y-5 relative overflow-hidden">
-            <div className="flex justify-between items-center gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 border border-black/8 rounded-2xl flex items-center justify-center bg-slate-50 shrink-0">
-                  <BarChart3 className="w-5 h-5 text-slate-900" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="text-base font-black text-slate-900">肌群容量分布</h3>
-                    {!entitlement.isPro && (
-                      <span className="text-[10px] font-black text-black bg-[#CCFF00] px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <Lock className="w-2.5 h-2.5" /> Pro
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    僅統計已完成組數 · 6 大核心肌群
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-slate-100 p-1 rounded-full flex items-center shrink-0">
-                {(['week', 'month'] as const).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setAnalysisPeriod(p)}
-                    className={`min-h-[34px] px-3.5 rounded-full text-xs font-bold transition-all ${
-                      analysisPeriod === p ? 'bg-black text-white' : 'text-slate-500 hover:text-black'
-                    }`}
-                  >
-                    {p === 'week' ? '本週' : '本月'}
-                  </button>
                 ))}
               </div>
-            </div>
 
-            {/* 人體肌群圖：免費用戶也能先預覽自己的人體肌群分佈色塊，點擊細節或展開清單才引導 Pro 價值 */}
-            <div className="relative">
-              <div className={!entitlement.isPro ? 'opacity-90' : ''}>
-                <BodyMuscleMap
-                  muscleData={volumeAnalysis.muscleMapData}
-                  selectedGroup={entitlement.isPro ? selectedVolumeMuscle : null}
-                  onSelectGroup={(g) => {
-                    if (!entitlement.isPro) {
-                      setShowPaywall(true);
-                      return;
-                    }
-                    setSelectedVolumeMuscle((prev) => (prev === g ? null : g));
+              <button 
+                onClick={handleSaveDayAsRoutine}
+                style={{ backgroundColor: lightTheme.accent }}
+                className="w-full py-6 text-black font-black rounded-3xl text-sm uppercase flex items-center justify-center gap-3.5 active:scale-[0.98] transition-all shadow-md"
+              >
+                <Save className="w-5 h-5" /> 存為自訂課表
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div className="bg-white rounded-[32px] sm:rounded-[36px] p-5 sm:p-7 border border-slate-100 shadow-sm space-y-5 overflow-hidden relative">
+        {/* Pro 鎖定遮罩 (未訂閱者顯示) */}
+        {!entitlement.isPro && (
+          <div 
+            onClick={() => setShowPaywall(true)}
+            className="absolute inset-0 z-30 bg-white/80 backdrop-blur-[3px] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-all hover:bg-white/75 group"
+          >
+            <div className="w-14 h-14 rounded-2xl bg-black text-[#CCFF00] flex items-center justify-center mb-3 shadow-lg group-hover:scale-105 transition-transform">
+              <Lock className="w-7 h-7 stroke-[2.5]" />
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#CCFF00] text-black text-xs font-black shadow-xs mb-2">
+              <Sparkles className="w-3.5 h-3.5 text-black" />
+              <span>IronLog Pro 專屬功能</span>
+            </div>
+            <h4 className="text-base font-black text-slate-900 mb-1">
+              訓練容量分布與肌群熱力圖
+            </h4>
+            <p className="text-xs text-slate-600 font-medium max-w-xs mb-4">
+              升級 Pro 解鎖肌肉群容量分佈、肌力成長趨勢與進階訓練分析
+            </p>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowPaywall(true);
+              }}
+              className="py-2.5 px-5 bg-black hover:bg-slate-800 text-[#CCFF00] rounded-xl font-black text-xs shadow-md active:scale-95 transition-all flex items-center gap-2"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>升級 Pro 解鎖完整分析</span>
+            </button>
+          </div>
+        )}
+
+        <div className={!entitlement.isPro ? 'filter blur-xs pointer-events-none select-none opacity-50 space-y-5' : 'space-y-5'}>
+        {/* Header */}
+        <div className="flex justify-between items-center">
+           <div className="flex items-center gap-3 sm:gap-3.5">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 border border-slate-200/80 rounded-2xl flex items-center justify-center bg-white shadow-xs">
+                <BarChart3 className="w-5 h-5 text-slate-900" />
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">訓練容量分布</h3>
+                  {!entitlement.isPro && (
+                    <span className="text-[10px] font-black text-black bg-[#CCFF00] px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <Lock className="w-2.5 h-2.5" /> Pro
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-black font-semibold mt-0.5">累積負荷分析 • 依組數統計各肌群訓練量</p>
+              </div>
+           </div>
+           {/* Week / Month Toggle */}
+           <div className="bg-slate-100 p-1 rounded-full flex items-center">
+              {(['week', 'month'] as const).map(p => (
+                <button 
+                  key={p} 
+                  onClick={() => {
+                    setAnalysisPeriod(p);
+                  }} 
+                  className={`px-3.5 py-1 sm:py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                    analysisPeriod === p ? 'bg-black text-white shadow-xs' : 'text-slate-400 hover:text-slate-600'
+                  }`}
+                >
+                  {p === 'week' ? '週' : '月'}
+                </button>
+              ))}
+           </div>
+        </div>
+
+        {/* Interactive Body Muscle Map (Front + Back) with Legend */}
+        <BodyMuscleMap
+          muscleData={volumeAnalysis.muscleMapData}
+          selectedGroup={selectedVolumeMuscle}
+          onSelectGroup={(g) => setSelectedVolumeMuscle(prev => prev === g ? null : g)}
+          isMonthly={volumeAnalysis.isMonthly}
+        />
+
+        {/* Selected Muscle Detail View OR Muscle Group Grid */}
+        <AnimatePresence mode="wait">
+          {selectedVolumeMuscle ? (
+            <motion.div
+              key={`detail-${selectedVolumeMuscle}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="pt-2 border-t border-slate-100 space-y-4"
+            >
+              {/* Top Row: Muscle Name & Load Level */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="w-4 h-4 rounded-full shrink-0 shadow-xs"
+                    style={{ backgroundColor: volumeAnalysis.muscleMapData[selectedVolumeMuscle].color }}
+                  />
+                  <h4 className="text-base font-bold text-slate-900">
+                    {volumeAnalysis.muscleMapData[selectedVolumeMuscle].nameCn}
+                  </h4>
+                </div>
+                <div className="text-right">
+                  <div className="text-base font-black text-slate-900 leading-tight">
+                    {volumeAnalysis.muscleMapData[selectedVolumeMuscle].sets} 組
+                  </div>
+                  <div 
+                    className="text-xs font-bold leading-tight mt-0.5"
+                    style={{ color: volumeAnalysis.muscleMapData[selectedVolumeMuscle].color }}
+                  >
+                    {volumeAnalysis.muscleMapData[selectedVolumeMuscle].levelLabel}
+                  </div>
+                </div>
+              </div>
+
+              {/* Progress Bar */}
+              <div className="w-full h-2.5 sm:h-3 bg-slate-100 rounded-full overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ 
+                    width: `${Math.min(100, Math.max(volumeAnalysis.muscleMapData[selectedVolumeMuscle].sets > 0 ? 8 : 0, (volumeAnalysis.muscleMapData[selectedVolumeMuscle].sets / (volumeAnalysis.isMonthly ? 64 : 16)) * 100))}%` 
                   }}
-                  isMonthly={volumeAnalysis.isMonthly}
+                  transition={{ duration: 0.5, ease: "easeOut" }}
+                  style={{ backgroundColor: volumeAnalysis.muscleMapData[selectedVolumeMuscle].color }}
+                  className="h-full rounded-full shadow-xs"
                 />
               </div>
 
-              {!entitlement.isPro && (
-                <div className="mt-4 p-4 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="inline-flex items-center gap-1 text-[11px] font-bold text-[#CCFF00]">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>IronLog Pro 進階分析</span>
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      點擊各部位查看 6 大肌群主要／次要協同組數明細與週／月負荷平衡。
-                    </p>
+              {/* Major Exercises Breakdown */}
+              <div className="space-y-2 pt-1">
+                <div className="text-sm font-bold text-slate-900 mb-2">
+                  主要動作
+                </div>
+                {Object.entries(volumeAnalysis.stats[selectedVolumeMuscle]?.exercises || {}).length > 0 ? (
+                  <div className="divide-y divide-slate-100">
+                    {Object.entries(volumeAnalysis.stats[selectedVolumeMuscle].exercises)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([exName, count]) => (
+                        <div key={exName} className="py-2.5 flex items-center justify-between">
+                          <span className="text-[13px] font-medium text-slate-700">{exName}</span>
+                          <span className="text-[13px] font-bold text-slate-900">
+                            {count} 組
+                          </span>
+                        </div>
+                      ))}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowPaywall(true)}
-                    className="min-h-[42px] px-4 rounded-xl bg-[#CCFF00] text-black font-black text-xs shrink-0 active:scale-95 transition-all"
-                  >
-                    了解 Pro 方案
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Pro 解鎖之 6 大肌群明細與主／次要拆解 */}
-            {entitlement.isPro && (
-              <AnimatePresence mode="wait">
-                {selectedVolumeMuscle ? (
-                  <motion.div
-                    key={`detail-${selectedVolumeMuscle}`}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    className="pt-3 border-t border-slate-100 space-y-4"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/10 shrink-0"
-                          style={{ backgroundColor: volumeAnalysis.muscleMapData[selectedVolumeMuscle].color }}
-                        />
-                        <h4 className="text-base font-black text-slate-900">
-                          {volumeAnalysis.muscleMapData[selectedVolumeMuscle].nameCn}
-                        </h4>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-base font-black text-slate-900">
-                          主要 {volumeAnalysis.muscleMapData[selectedVolumeMuscle].sets} 組
-                        </div>
-                        <div className="text-xs font-semibold text-slate-500">
-                          {volumeAnalysis.muscleMapData[selectedVolumeMuscle].levelLabel}
-                          {volumeAnalysis.stats[selectedVolumeMuscle].secondarySets > 0
-                            ? ` · 次要協同 ${volumeAnalysis.stats[selectedVolumeMuscle].secondarySets} 組`
-                            : ''}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="text-xs font-bold text-slate-600">主要動作明細</div>
-                      {Object.entries(volumeAnalysis.stats[selectedVolumeMuscle].primaryExercises).length > 0 ? (
-                        <div className="divide-y divide-slate-100 bg-slate-50 rounded-2xl px-3.5">
-                          {Object.entries(volumeAnalysis.stats[selectedVolumeMuscle].primaryExercises)
-                            .sort((a, b) => b[1] - a[1])
-                            .map(([exName, count]) => (
-                              <div key={exName} className="py-2.5 flex items-center justify-between">
-                                <span className="text-xs font-semibold text-slate-800">{exName}</span>
-                                <span className="text-xs font-black text-slate-900">{count} 組</span>
-                              </div>
-                            ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-400 py-2">
-                          本{volumeAnalysis.isMonthly ? '月' : '週'}尚無主要動作紀錄
-                        </p>
-                      )}
-
-                      {Object.entries(volumeAnalysis.stats[selectedVolumeMuscle].secondaryExercises).length > 0 && (
-                        <div className="pt-2 space-y-1.5">
-                          <div className="text-xs font-bold text-slate-500">次要協同刺激（不重複計入主要組數）</div>
-                          <div className="divide-y divide-slate-100 bg-slate-50/70 rounded-2xl px-3.5">
-                            {Object.entries(volumeAnalysis.stats[selectedVolumeMuscle].secondaryExercises)
-                              .sort((a, b) => b[1] - a[1])
-                              .map(([exName, count]) => (
-                                <div key={exName} className="py-2 flex items-center justify-between">
-                                  <span className="text-xs text-slate-600">{exName}</span>
-                                  <span className="text-xs font-bold text-slate-500">+{count} 組</span>
-                                </div>
-                              ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedVolumeMuscle(null)}
-                      className="w-full min-h-[42px] text-xs font-bold text-slate-500 hover:text-black flex items-center justify-center gap-1"
-                    >
-                      <X className="w-3.5 h-3.5" /> 返回 6 大肌群總覽
-                    </button>
-                  </motion.div>
                 ) : (
-                  <motion.div
-                    key="grid-overview"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="pt-2 border-t border-slate-100"
-                  >
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {CORE_MUSCLE_GROUPS.map(({ key }) => {
-                        const data = volumeAnalysis.muscleMapData[key];
-                        return (
-                          <button
-                            type="button"
-                            key={key}
-                            onClick={() => setSelectedVolumeMuscle(key)}
-                            className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-black/5 transition-all text-left"
-                          >
-                            <span
-                              className="w-4 h-4 rounded-full border border-black/10 shrink-0"
-                              style={{ backgroundColor: data.color }}
-                            />
-                            <div className="min-w-0">
-                              <span className="text-xs font-bold text-slate-600 block">{data.nameCn}</span>
-                              <span className="text-sm font-black text-slate-900 block mt-0.5 tabular-nums">
-                                {data.sets} 組
-                                {data.secondarySets && data.secondarySets > 0 ? (
-                                  <span className="text-[10px] font-semibold text-slate-500 ml-1">
-                                    (+{data.secondarySets})
-                                  </span>
-                                ) : null}
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            )}
-          </div>
-
-          {/* 每週訓練時數圖表 */}
-          <div className="bg-white rounded-[28px] p-5 border border-black/8 shadow-sm space-y-5 overflow-hidden">
-            <div className="flex justify-between items-center gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 bg-slate-50 border border-black/8 rounded-2xl flex items-center justify-center shrink-0">
-                  <Clock className="w-5 h-5 text-slate-900" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-base font-black text-slate-900">每週訓練時數</h3>
-                  <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                    {format(chartWeekStart, 'yyyy.MM.dd')} - {format(endOfWeek(chartWeekStart, { weekStartsOn: 1 }), 'MM.dd')}
+                  <p className="text-xs text-slate-400 py-3 text-center">
+                    本{volumeAnalysis.isMonthly ? '月' : '週'}尚無此肌群的訓練動作紀錄
                   </p>
-                </div>
+                )}
               </div>
-              <div className="flex gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setChartWeekOffset((prev) => prev - 1)}
-                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700"
-                  aria-label="上一週"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartWeekOffset(0)}
-                  className={`px-3 h-9 rounded-xl text-xs font-bold ${
-                    chartWeekOffset === 0 ? 'bg-black text-white' : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  本週
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartWeekOffset((prev) => prev + 1)}
-                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700"
-                  aria-label="下一週"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+
+              {/* Return to Overview Button */}
+              <button
+                onClick={() => setSelectedVolumeMuscle(null)}
+                className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-slate-700 transition-colors flex items-center justify-center gap-1 cursor-pointer pt-1"
+              >
+                <X className="w-3.5 h-3.5" /> 返回肌群列表
+              </button>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="grid-overview"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="pt-2 border-t border-slate-100"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                {muscleGroupsList.map(muscle => {
+                  const data = volumeAnalysis.muscleMapData[muscle];
+                  return (
+                    <button
+                      key={muscle}
+                      onClick={() => setSelectedVolumeMuscle(muscle)}
+                      className="flex items-center gap-3 p-3.5 sm:p-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-100 shadow-xs transition-all active:scale-98 text-left cursor-pointer group"
+                    >
+                      <span 
+                        className="w-4 h-4 rounded-full shrink-0 shadow-xs" 
+                        style={{ backgroundColor: data.color }} 
+                      />
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-[13px] font-bold text-slate-800 leading-none truncate">
+                          {data.nameCn}
+                        </span>
+                        <span className="text-[14px] font-black text-slate-900 mt-1.5 leading-none">
+                          {data.sets} 組
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-
-            <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weeklyActivityData} margin={{ top: 22, right: 8, left: -8, bottom: 4 }}>
-                  <CartesianGrid vertical={false} stroke="#F1F5F9" strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="name"
-                    axisLine={{ stroke: '#E2E8F0' }}
-                    tickLine={false}
-                    tick={{ fontSize: 13, fontWeight: 800, fill: '#0F172A' }}
-                    dy={6}
-                  />
-                  <YAxis
-                    domain={[0, 120]}
-                    ticks={[0, 30, 60, 90, 120]}
-                    width={40}
-                    axisLine={{ stroke: '#E2E8F0' }}
-                    tickLine={false}
-                    tick={{ fontSize: 11, fontWeight: 700, fill: '#64748B' }}
-                  >
-                    <Label value="分鐘" position="top" offset={10} fill="#64748B" fontSize={11} fontWeight={700} />
-                  </YAxis>
-                  <Tooltip
-                    cursor={{ fill: 'rgba(0,0,0,0.03)' }}
-                    content={({ active, payload }) => {
-                      if (active && payload && payload.length) {
-                        return (
-                          <div className="bg-slate-900 text-white px-3 py-2 rounded-xl text-xs font-bold shadow-lg">
-                            <p className="text-slate-300">
-                              {payload[0].payload.date}（週{payload[0].payload.name}）
-                            </p>
-                            <p className="text-[#CCFF00] font-black text-sm mt-0.5">{payload[0].value} 分鐘</p>
-                          </div>
-                        );
-                      }
-                      return null;
-                    }}
-                  />
-                  <Bar dataKey="minutes" radius={[6, 6, 6, 6]} barSize={26}>
-                    {weeklyActivityData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.minutes > 0 ? '#0F172A' : 'transparent'} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-
-            <div className="grid grid-cols-7 gap-0 pl-[32px] pr-[8px]">
-              {weeklyActivityData.map((day, idx) => (
-                <div key={idx} className="text-center">
-                  <span
-                    className={`text-xs font-bold tabular-nums ${
-                      day.minutes > 0 ? 'text-slate-900' : 'text-slate-300'
-                    }`}
-                  >
-                    {day.minutes > 0 ? `${day.minutes}分` : '—'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         </div>
-      )}
+      </div>
 
+      {/* 每週運動時間圖表 */}
+      <div style={{ backgroundColor: lightTheme.bg }} className="rounded-[44px] p-8 border border-black/5 space-y-9 shadow-xl overflow-hidden mt-6">
+        <div className="flex justify-between items-center">
+           <div className="flex items-center gap-4">
+              <div style={{ backgroundColor: lightTheme.card }} className="w-10 h-10 border border-black/5 rounded-xl flex items-center justify-center shadow-inner">
+                <Clock className="w-5 h-5 text-black" />
+              </div>
+              <div>
+                <h3 className="text-base font-black uppercase tracking-tighter text-black">每週訓練時數</h3>
+                <p className="text-[10px] font-black text-black uppercase tracking-widest mt-0.5">
+                  {format(chartWeekStart, 'yyyy.MM.dd')} - {format(endOfWeek(chartWeekStart, { weekStartsOn: 1 }), 'MM.dd')}
+                </p>
+              </div>
+           </div>
+           <div className="flex gap-2">
+              <button 
+                onClick={() => setChartWeekOffset(prev => prev - 1)}
+                className="w-10 h-10 rounded-xl bg-slate-50 border border-black/5 flex items-center justify-center text-slate-400 active:scale-95 transition-all shadow-sm"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <button 
+                onClick={() => setChartWeekOffset(0)}
+                className={`px-3 h-10 rounded-xl border border-black/5 text-[10px] font-black uppercase tracking-widest transition-all shadow-sm ${chartWeekOffset === 0 ? 'bg-black text-white' : 'bg-white text-slate-400'}`}
+              >
+                本週
+              </button>
+              <button 
+                onClick={() => setChartWeekOffset(prev => prev + 1)}
+                className="w-10 h-10 rounded-xl bg-slate-50 border border-black/5 flex items-center justify-center text-slate-400 active:scale-95 transition-all shadow-sm"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+           </div>
+        </div>
+
+        <div className="h-64 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart 
+              data={weeklyActivityData} 
+              margin={{ top: 25, right: 12, left: -4, bottom: 10 }}
+              barGap={0}
+            >
+              <CartesianGrid vertical={false} stroke="#F1F5F9" strokeDasharray="3 3" />
+              <XAxis 
+                dataKey="name" 
+                axisLine={{ stroke: '#E2E8F0', strokeWidth: 1 }}
+                tickLine={false}
+                tick={{ fontSize: 16, fontWeight: 900, fill: '#000000' }}
+                dy={8}
+              />
+              <YAxis 
+                domain={[0, 180]}
+                ticks={[0, 30, 60, 90, 120, 150, 180]}
+                width={42}
+                axisLine={{ stroke: '#E2E8F0', strokeWidth: 1 }}
+                tickLine={false}
+                tick={{ fontSize: 11, fontWeight: 900, fill: '#000000' }}
+                dx={-4}
+              >
+                <Label 
+                  value="分鐘" 
+                  position="top" 
+                  offset={10} 
+                  fill="#000000" 
+                  fontSize={11} 
+                  fontWeight={900} 
+                />
+              </YAxis>
+              <Tooltip 
+                cursor={{ fill: 'rgba(0,0,0,0.03)' }}
+                content={({ active, payload }) => {
+                  if (active && payload && payload.length) {
+                    return (
+                      <div className="bg-black text-white px-3.5 py-2.5 rounded-xl text-xs font-black shadow-xl border border-white/10">
+                        <p className="text-slate-300">{payload[0].payload.date}（週{payload[0].payload.name}）</p>
+                        <p className="text-white font-extrabold text-sm mt-0.5">{payload[0].value} 分鐘</p>
+                      </div>
+                    );
+                  }
+                  return null;
+                }}
+              />
+              <Bar 
+                dataKey="minutes" 
+                radius={[6, 6, 6, 6]}
+                barSize={32}
+              >
+                {weeklyActivityData.map((entry, index) => (
+                  <Cell 
+                    key={`cell-${index}`} 
+                    fill={entry.minutes > 0 ? '#000000' : 'transparent'} 
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="grid grid-cols-7 gap-0 pl-[38px] pr-[12px]">
+           {weeklyActivityData.map((day, idx) => (
+             <div key={idx} className="flex flex-col items-center">
+               <div 
+                 className={`text-[13px] sm:text-[14px] font-black tracking-tight ${
+                   day.minutes > 0 
+                     ? 'text-black' 
+                     : day.isToday 
+                       ? 'text-slate-800' 
+                       : 'text-slate-300'
+                 }`}
+               >
+                 {day.minutes}m
+               </div>
+             </div>
+           ))}
+        </div>
+      </div>
+
+      {/* Pro Paywall Modal */}
       <ProPaywall
         isOpen={showPaywall}
         onClose={() => setShowPaywall(false)}
-        featureTitle="肌群容量分析與人體熱力圖"
-        featureDescription="升級 IronLog Pro 查看 6 大核心肌群主要與次要協同組數、週／月負荷趨勢與訓練平衡建議。"
+        featureTitle="訓練容量分布與趨勢分析"
+        featureDescription="升級 Pro 解鎖肌肉群容量分佈、肌力成長趨勢與進階訓練分析。"
       />
     </div>
   );

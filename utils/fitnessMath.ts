@@ -14,166 +14,43 @@ export const getBMIAnalysis = (bmi: number) => {
   return { label: '中重度肥胖', color: 'text-red-600' };
 };
 
-export interface ActivityLevelOption {
-  val: 1.2 | 1.375 | 1.55 | 1.725 | 1.9;
-  title: string;
-  desc: string;
-}
-
-export const ACTIVITY_LEVEL_OPTIONS: ActivityLevelOption[] = [
-  {
-    val: 1.2,
-    title: '久坐生活',
-    desc: '多數時間坐著辦公或讀書，每日步數約 3,000 步以下，幾乎沒有運動'
-  },
-  {
-    val: 1.375,
-    title: '輕度活動',
-    desc: '日常通勤步行約 5,000–7,000 步，或每週運動 1–2 次'
-  },
-  {
-    val: 1.55,
-    title: '中度活躍',
-    desc: '工作需偶爾走動（約 7,000–10,000 步），搭配每週重訓或運動 3–4 次'
-  },
-  {
-    val: 1.725,
-    title: '高度活躍',
-    desc: '日常活動量大（久站、外勤或步數 >10,000 步），且每週規律高強度訓練 5–6 次'
-  },
-  {
-    val: 1.9,
-    title: '極高體力消耗',
-    desc: '重勞力工作或每日兩練之競技運動員'
-  }
-];
-
-export const calculateBMR = (
-  weight: number,
-  height: number,
-  age: number,
-  gender: 'male' | 'female'
-): number => {
-  const safeWeight = weight > 0 ? weight : 70;
-  const safeHeight = height > 0 ? height : 175;
-  const safeAge = age > 0 ? age : 26;
-  return Math.round(
-    gender === 'male'
-      ? (10 * safeWeight) + (6.25 * safeHeight) - (5 * safeAge) + 5
-      : (10 * safeWeight) + (6.25 * safeHeight) - (5 * safeAge) - 161
-  );
-};
-
-export const calculateTDEE = (
-  weight: number,
-  height: number,
-  age: number,
-  gender: 'male' | 'female',
-  activityLevel: number = 1.55
-): number => {
-  const bmr = calculateBMR(weight, height, age, gender);
-  return Math.round(bmr * (activityLevel || 1.55));
-};
-
 export const calculateSuggestedCalories = (
   weight: number, 
   height: number, 
   age: number, 
   gender: 'male' | 'female',
   goal: 'bulk' | 'cut' | 'maintain',
-  activityLevel: number = 1.55,
-  targetWeight?: number,
-  targetWeeks?: number
+  activityLevel: number = 1.55
 ) => {
-  const tdee = calculateTDEE(weight, height, age, gender, activityLevel);
-  const minSafeCalories = gender === 'male' ? 1400 : 1200;
-
-  // 若使用者有明確目標體重與目標週數，依科學 1kg ≈ 7700 kcal 計算安全每日調整量
-  if (
-    targetWeight &&
-    targetWeight > 0 &&
-    weight > 0 &&
-    targetWeeks &&
-    targetWeeks > 0 &&
-    goal !== 'maintain'
-  ) {
-    const diffKg = targetWeight - weight;
-    if ((goal === 'cut' && diffKg < 0) || (goal === 'bulk' && diffKg > 0)) {
-      const rawDailyDelta = (diffKg * 7700) / (targetWeeks * 7);
-      // 限制在健康區間：減脂每日赤字 200~750 kcal；增肌每日盈餘 150~500 kcal
-      const clampedDelta =
-        goal === 'cut'
-          ? Math.max(-750, Math.min(-200, Math.round(rawDailyDelta)))
-          : Math.min(500, Math.max(150, Math.round(rawDailyDelta)));
-      return Math.max(minSafeCalories, Math.round(tdee + clampedDelta));
-    }
-  }
-
-  // 未指定週數時，依目標類型與體重差距微調（避免目標體重完全無作用）
-  if (goal === 'cut') {
-    const diff = targetWeight && weight > targetWeight ? weight - targetWeight : 5;
-    const deficit = diff <= 3 ? 350 : 500;
-    return Math.max(minSafeCalories, Math.round(tdee - deficit));
-  }
-  if (goal === 'bulk') {
-    const diff = targetWeight && targetWeight > weight ? targetWeight - weight : 4;
-    const surplus = diff <= 3 ? 250 : 300;
-    return Math.round(tdee + surplus);
-  }
+  const bmr = gender === 'male'
+    ? (10 * weight) + (6.25 * height) - (5 * age) + 5
+    : (10 * weight) + (6.25 * height) - (5 * age) - 161;
+  
+  const tdee = bmr * activityLevel;
+  
+  if (goal === 'cut') return Math.round(tdee - 500);
+  if (goal === 'bulk') return Math.round(tdee + 300);
   return Math.round(tdee);
 };
 
-/**
- * 估算達到目標體重所需的週數（1 kg 脂肪/體重變化約對應 7700 kcal）
- */
-export const estimateWeeksToTargetWeight = (
-  currentWeight: number,
-  targetWeight: number,
-  tdee: number,
-  dailyCalories: number
-): number | null => {
-  if (!currentWeight || !targetWeight || currentWeight === targetWeight) return null;
-  const dailyDelta = dailyCalories - tdee;
-  const weightDiff = targetWeight - currentWeight;
-  // 方向不一致無法估算
-  if ((weightDiff < 0 && dailyDelta >= -50) || (weightDiff > 0 && dailyDelta <= 50)) return null;
-  const totalKcal = Math.abs(weightDiff) * 7700;
-  const days = totalKcal / Math.abs(dailyDelta);
-  return Math.max(1, Math.round(days / 7));
-};
-
-export const calculateMacros = (
-  calories: number,
-  weight: number,
-  goal: string,
-  customRatios?: { protein?: number; carbs?: number; fats?: number }
-) => {
+export const calculateMacros = (calories: number, weight: number, goal: string, customRatios?: { protein?: number, carbs?: number, fats?: number }) => {
   if (calories <= 0) return { protein: 0, carbs: 0, fats: 0 };
   
-  // 僅當三項自訂比例皆有效且總和 > 0 時才套用自訂比例
-  const hasCustomRatios =
-    customRatios &&
-    typeof customRatios.protein === 'number' && customRatios.protein > 0 &&
-    typeof customRatios.carbs === 'number' && customRatios.carbs > 0 &&
-    typeof customRatios.fats === 'number' && customRatios.fats > 0;
-
-  if (hasCustomRatios) {
-    const totalRatio = customRatios!.protein! + customRatios!.carbs! + customRatios!.fats!;
-    const pShare = customRatios!.protein! / totalRatio;
-    const cShare = customRatios!.carbs! / totalRatio;
-    const fShare = customRatios!.fats! / totalRatio;
-    const pGrams = Math.round((calories * pShare) / 4);
-    const cGrams = Math.round((calories * cShare) / 4);
-    const fGrams = Math.round((calories * fShare) / 9);
+  // 如果有手動比例設定
+  if (customRatios && customRatios.protein !== undefined && customRatios.carbs !== undefined && customRatios.fats !== undefined) {
+    const pGrams = Math.round((calories * (customRatios.protein / 100)) / 4);
+    const cGrams = Math.round((calories * (customRatios.carbs / 100)) / 4);
+    const fGrams = Math.round((calories * (customRatios.fats / 100)) / 9);
     return { protein: pGrams, carbs: cGrams, fats: fGrams };
   }
 
-  // 預設公式：蛋白質 = 體重 × 2g（健身建議 1.8~2.2g/kg），脂肪 = 25%（減脂 20%），其餘為碳水
-  const safeWeight = weight > 0 ? weight : 70;
-  const pGrams = Math.round(safeWeight * 2);
+  // 蛋白質建議：健身人群通常為 1.8g - 2.2g per kg
+  const pGrams = Math.round(weight * 2);
   const pCal = pGrams * 4;
   
-  const fPercent = goal === 'cut' ? 0.20 : 0.25;
+  let fPercent = 0.25; // 脂肪預設佔 25%
+  if (goal === 'cut') fPercent = 0.20;
+  
   const fCal = calories * fPercent;
   const fGrams = Math.round(fCal / 9);
   
@@ -187,57 +64,10 @@ export const calculateMacros = (
   };
 };
 
-/**
- * 依據實際克數目標反算三大巨量營養素熱量佔比（蛋白 4、碳水 4、脂肪 9 kcal/g）
- * 四捨五入為整數，並自動將捨入誤差調整至佔比最大項目，確保總和恆為 100%
- */
-export const calculateMacroPercentages = (
-  proteinGrams: number,
-  carbsGrams: number,
-  fatsGrams: number
-): { protein: number; carbs: number; fats: number } => {
-  const pCal = Math.max(0, proteinGrams) * 4;
-  const cCal = Math.max(0, carbsGrams) * 4;
-  const fCal = Math.max(0, fatsGrams) * 9;
-  const totalCal = pCal + cCal + fCal;
-
-  if (totalCal <= 0) {
-    return { protein: 0, carbs: 0, fats: 0 };
-  }
-
-  let pPct = Math.round((pCal / totalCal) * 100);
-  let cPct = Math.round((cCal / totalCal) * 100);
-  let fPct = Math.round((fCal / totalCal) * 100);
-
-  const diff = 100 - (pPct + cPct + fPct);
-  if (diff !== 0) {
-    if (cCal >= pCal && cCal >= fCal) {
-      cPct += diff;
-    } else if (pCal >= cCal && pCal >= fCal) {
-      pPct += diff;
-    } else {
-      fPct += diff;
-    }
-  }
-
-  return { protein: pPct, carbs: cPct, fats: fPct };
-};
-
 export const calculateWaterIntake = (weight: number) => {
   // 基礎建議 35ml - 40ml 每公斤體重
   return Math.round(weight * 35);
 };
-
-export type CoreMuscleGroup = 'chest' | 'back' | 'shoulders' | 'quads' | 'arms' | 'core';
-
-export const CORE_MUSCLE_GROUPS: { key: CoreMuscleGroup; label: string; en: string }[] = [
-  { key: 'chest', label: '胸部', en: 'CHEST' },
-  { key: 'back', label: '背部', en: 'BACK' },
-  { key: 'shoulders', label: '肩部', en: 'SHOULDERS' },
-  { key: 'quads', label: '腿部', en: 'LEGS' },
-  { key: 'arms', label: '手臂', en: 'ARMS' },
-  { key: 'core', label: '核心', en: 'CORE' }
-];
 
 export const getMuscleGroupDisplay = (mg: MuscleGroup | string): { cn: string, en: string } => {
   const map: Record<string, { cn: string, en: string }> = {
@@ -245,14 +75,14 @@ export const getMuscleGroupDisplay = (mg: MuscleGroup | string): { cn: string, e
     back: { cn: '背部', en: 'BACK' },
     quads: { cn: '腿部', en: 'LEGS' },
     legs: { cn: '腿部', en: 'LEGS' },
-    hamstrings: { cn: '腿部', en: 'LEGS' },
-    shoulders: { cn: '肩部', en: 'SHOULDERS' },
+    hamstrings: { cn: '膕繩', en: 'HAM' },
+    shoulders: { cn: '肩部', en: 'SHOULDER' },
     arms: { cn: '手臂', en: 'ARMS' },
     core: { cn: '核心', en: 'CORE' },
-    glutes: { cn: '腿部', en: 'LEGS' },
+    glutes: { cn: '臀部', en: 'GLUTES' },
     fullbody: { cn: '全身', en: 'FULL BODY' }
   };
-  return map[mg] || { cn: '核心', en: 'CORE' };
+  return map[mg] || { cn: '腿部', en: 'LEGS' };
 };
 
 export const getMuscleGroup = (name: string): MuscleGroup => {
@@ -263,51 +93,8 @@ export const getMuscleGroup = (name: string): MuscleGroup => {
   if (n.includes('肩') || n.includes('平舉') || n.includes('聳肩') || n.includes('shoulder') || n.includes('press') || n.includes('lateral') || n.includes('面拉') || n.includes('後三角') || n.includes('反向飛鳥') || n.includes('內旋')) return 'shoulders';
   if (n.includes('臥推') || n.includes('胸') || n.includes('chest') || n.includes('夾胸') || n.includes('bench') || n.includes('fly') || n.includes('飛鳥') || n.includes('撐體') || n.includes('俯地挺身')) return 'chest';
   if (n.includes('划船') || n.includes('下拉') || n.includes('引體') || n.includes('row') || n.includes('lat') || n.includes('硬舉') || n.includes('back') || n.includes('pull') || n.includes('deadlift')) return 'back';
-  if (n.includes('臀') || n.includes('glute')) return 'quads';
+  if (n.includes('臀') || n.includes('glute')) return 'glutes';
   return 'core';
-};
-
-export const normalizeMuscleGroupToCore = (mg?: MuscleGroup | string, exerciseName?: string): CoreMuscleGroup => {
-  if (mg === 'chest' || mg === 'back' || mg === 'shoulders' || mg === 'quads' || mg === 'arms' || mg === 'core') {
-    return mg;
-  }
-  if (mg === 'hamstrings' || mg === 'glutes' || mg === 'legs') return 'quads';
-  if (exerciseName) {
-    const inferred = getMuscleGroup(exerciseName);
-    if (inferred === 'hamstrings' || inferred === 'glutes' || inferred === 'fullbody') return 'quads';
-    return inferred;
-  }
-  return 'core';
-};
-
-/**
- * 計算動作對應的主要肌群與次要協同肌群（嚴格對齊 6 大核心肌群，不重複計入虛設群組）
- */
-export const getExerciseMuscleAttribution = (
-  name: string,
-  muscleGroup?: MuscleGroup | string
-): { primary: CoreMuscleGroup; secondary: CoreMuscleGroup[] } => {
-  const n = (name || '').toLowerCase();
-  const primary = normalizeMuscleGroupToCore(muscleGroup || getMuscleGroup(name), name);
-  const secondary: CoreMuscleGroup[] = [];
-
-  if (n.includes('硬舉') || n.includes('deadlift')) {
-    if (n.includes('羅馬尼亞') || n.includes('直腿') || n.includes('相撲') || n.includes('六角槓')) {
-      return { primary: 'quads', secondary: ['back', 'core'] };
-    }
-    return { primary: 'back', secondary: ['quads', 'core'] };
-  }
-  if (primary === 'chest' && (n.includes('臥推') || n.includes('胸推') || n.includes('撐體') || n.includes('俯地挺身') || n.includes('bench') || n.includes('press'))) {
-    secondary.push('arms', 'shoulders');
-  } else if (primary === 'back' && (n.includes('下拉') || n.includes('划船') || n.includes('引體') || n.includes('row') || n.includes('pull'))) {
-    secondary.push('arms');
-  } else if (primary === 'shoulders' && (n.includes('推舉') || n.includes('press'))) {
-    secondary.push('arms');
-  } else if (primary === 'quads' && (n.includes('深蹲') || n.includes('squat') || n.includes('弓箭步'))) {
-    secondary.push('core');
-  }
-
-  return { primary, secondary };
 };
 
 /**

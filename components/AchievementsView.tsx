@@ -132,7 +132,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
   }, [progressList, selectedCategory, selectedStatus, searchQuery]);
 
   return (
-    <div className="-mx-4 sm:-mx-5 -mt-3 pt-4 px-4 sm:px-5 min-h-[100dvh] bg-[#070709] space-y-5 pb-28 text-slate-100 overflow-x-hidden selection:bg-[#CCFF00] selection:text-black rounded-t-[28px]">
+    <div className="-mx-5 -mt-16 pt-16 px-5 min-h-[100dvh] bg-[#070709] space-y-6 pb-28 text-slate-100 overflow-x-hidden selection:bg-[#CCFF00] selection:text-black">
       
       {/* ─────────────────────────────────────────────────────────
           I. 頂部導航列 (Top Bar Contract: 返回、簡練標題、已解鎖計數)
@@ -149,16 +149,19 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
             </button>
           )}
           <div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
-              <span>等級與成就殿堂</span>
+            <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
+              <span>鋼鐵成就殿堂</span>
             </h1>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">
-              記錄每一次完成組數，累積經驗值升級稱號
+            <p className="text-xs text-slate-400 font-medium mt-0.5 flex items-center gap-1.5">
+              <span>戰士養成</span>
+              <span className="text-slate-600">·</span>
+              <span>榮譽勳章典藏庫</span>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-[#121317] border border-white/10 rounded-2xl shadow-inner shrink-0">
+        {/* 成就解鎖進度標示 (俐落無多餘光暈) */}
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-[#121317] border border-white/10 rounded-2xl shadow-inner">
           <Trophy className="w-4 h-4 text-[#CCFF00]" />
           <span className="text-xs font-black text-white tabular-nums">
             {unlockedList.length} <span className="text-slate-500 font-medium">/ {progressList.length}</span>
@@ -166,32 +169,11 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
         </div>
       </div>
 
-      {/* 經驗值與等級規則說明卡片 */}
-      <div className="bg-[#121318] border border-white/10 rounded-2xl p-4 space-y-2">
-        <div className="flex items-center gap-2 text-xs font-black text-[#CCFF00]">
-          <Zap className="w-4 h-4 fill-[#CCFF00]" />
-          <span>等級與經驗值（XP）計算方式</span>
-        </div>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="bg-white/5 rounded-xl py-2 px-1.5">
-            <div className="text-xs font-black text-white">+50 XP</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">每場完成訓練</div>
-          </div>
-          <div className="bg-white/5 rounded-xl py-2 px-1.5">
-            <div className="text-xs font-black text-white">+2 XP</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">每組完成動作</div>
-          </div>
-          <div className="bg-white/5 rounded-xl py-2 px-1.5">
-            <div className="text-xs font-black text-white">額外 XP</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">解鎖成就勳章</div>
-          </div>
-        </div>
-      </div>
-
       {/* ─────────────────────────────────────────────────────────
           II. 玩家等級主視覺面板 (Hero Warrior Progression Panel)
          ───────────────────────────────────────────────────────── */}
       <div className="relative overflow-hidden bg-gradient-to-b from-[#15161c] via-[#101115] to-[#0a0a0d] text-white rounded-[32px] p-6 shadow-2xl border border-white/15">
+        {/* 背景環境微光 (深碳石與沈穩青綠) */}
         <div className="absolute top-0 right-0 w-64 h-64 bg-[#CCFF00]/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-emerald-950/20 rounded-full blur-3xl pointer-events-none" />
         

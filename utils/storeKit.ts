@@ -18,8 +18,8 @@ export const DEFAULT_PRO_PRODUCT_ID = 'com.ironlog.pro.monthly';
 export const DEFAULT_PRODUCTS: StoreKitProduct[] = [
   {
     id: DEFAULT_PRO_PRODUCT_ID,
-    displayName: 'IronLog Pro（月費方案）',
-    description: '解鎖肌群容量分析與熱力圖、IronLog 教練與課表一鍵套用、AI 飲食拍照辨識與無限自訂課表',
+    displayName: 'IronLog Pro 尊榮版 (月費方案)',
+    description: '無限次 AI 食物熱量拍照與營養分析、專屬 AI 鋼鐵教練、進階 TDEE 自訂與完整雲端趨勢圖表',
     displayPrice: 'NT$ 100',
     price: 100,
     currencyCode: 'TWD',
@@ -235,7 +235,7 @@ export const purchase = async (
   if (!isNativeStoreKitAvailable()) {
     return {
       success: false,
-      error: '請於 iOS App 內透過 Apple App Store 完成訂閱。'
+      error: '目前處於 Web 預覽環境，尚未連接 iOS App Store 原生 StoreKit 2。請在 iOS 原生 App 中執行 Apple 原生購買。'
     };
   }
 
@@ -283,7 +283,7 @@ export const restorePurchases = async (): Promise<RestoreResult> => {
   if (!isNativeStoreKitAvailable()) {
     return {
       success: false,
-      error: '請於 iOS App 內透過 Apple ID 恢復購買紀錄。'
+      error: '目前處於 Web 預覽環境，尚未連接 iOS 原生 StoreKit 2。'
     };
   }
 

@@ -1,26 +1,11 @@
 import React, { useContext, useState, useEffect, useRef } from 'react';
 import { AppContext } from '../App';
-import { BodyMetric, RoutineTemplate, UserGoal } from '../types';
-import {
-  chatWithCoach,
-  extractRoutineFromCoachText,
-  normalizeMarkdownBold
-} from '../services/aiService';
+import { BodyMetric, UserGoal } from '../types';
+import { chatWithCoach } from '../services/aiService';
 import { useEntitlement } from '../services/storeKitBridge';
 import { ProPaywall } from './ProPaywall';
-import {
-  Send,
-  Sparkles,
-  Trash2,
-  Copy,
-  Check,
-  Lock,
-  RotateCcw,
-  ChevronLeft,
-  BookmarkPlus,
-  Play,
-  ShieldCheck,
-  Dumbbell
+import { 
+  Send, Sparkles, Trash2, Copy, Check, Lock, RotateCcw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Markdown from 'react-markdown';
@@ -32,19 +17,10 @@ interface ChatMessage {
   timestamp: number;
 }
 
-interface CoachViewProps {
-  onBack?: () => void;
-}
-
-const MUSCLE_LABEL_MAP: Record<string, string> = {
-  chest: '胸部',
-  back: '背部',
-  shoulders: '肩部',
-  quads: '腿部',
-  arms: '手臂',
-  core: '核心',
-};
-
+/**
+ * 自訂 ChatGPT iOS 風格的 Markdown 排版元件
+ * 移除厚重卡片，提供舒適行高、段落間距、層級標題與清晰清單
+ */
 const markdownComponents = {
   h1: ({ children }: any) => (
     <h1 className="text-base sm:text-lg font-black text-slate-900 mt-3.5 mb-1.5 first:mt-0 tracking-tight">
@@ -67,12 +43,12 @@ const markdownComponents = {
     </p>
   ),
   strong: ({ children }: any) => (
-    <strong className="font-bold text-slate-950">
+    <strong className="font-black text-slate-950">
       {children}
     </strong>
   ),
   ul: ({ children }: any) => (
-    <ul className="my-2 space-y-1.5 pl-4 list-disc marker:text-[#3F6212] text-sm text-slate-800">
+    <ul className="my-2 space-y-1.5 pl-4 list-disc marker:text-[#82CC00] text-sm text-slate-800">
       {children}
     </ul>
   ),
@@ -87,7 +63,7 @@ const markdownComponents = {
     </li>
   ),
   blockquote: ({ children }: any) => (
-    <blockquote className="border-l-2 border-[#3F6212] pl-3 my-2 text-slate-600 bg-slate-50/80 py-1.5 rounded-r-lg">
+    <blockquote className="border-l-2 border-[#82CC00] pl-3 my-2 text-slate-600 italic bg-slate-50/80 py-1 rounded-r-lg">
       {children}
     </blockquote>
   ),
@@ -121,62 +97,23 @@ const markdownComponents = {
   ),
 };
 
-export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
+export const CoachView: React.FC = () => {
   const context = useContext(AppContext);
   const entitlement = useEntitlement();
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
+  
   const bodyMetrics = context?.bodyMetrics || [];
-  const goal: UserGoal = context?.goal || {
-    type: 'maintain',
-    targetWeight: 0,
-    startWeight: 0,
-    activityLevel: 1.55
-  };
-  const latest: BodyMetric = bodyMetrics[0] || {
-    id: '',
-    date: Date.now(),
-    weight: 75,
-    height: 178,
-    age: 26,
-    gender: 'male'
-  };
-
-  // 與「我的」頁面同步語氣設定（港式教練 / 台式教練）
-  const [coachTone, setCoachTone] = useState<'台式教練' | '港式教練'>(() => {
-    const saved = localStorage.getItem('ironlog_coach_tone');
-    return saved === '港式教練' ? '港式教練' : '台式教練';
-  });
-
-  // 新手安全模式切換：自動在提問中注入安全與低風險動作原則
-  const [beginnerMode, setBeginnerMode] = useState<boolean>(() => {
-    return localStorage.getItem('ironlog_coach_beginner_mode') === '1';
-  });
+  const goal: UserGoal = context?.goal || { type: 'maintain', targetWeight: 0, startWeight: 0, activityLevel: 1.55 };
+  const latest: BodyMetric = bodyMetrics[0] || { id: '', date: Date.now(), weight: 75, height: 178, age: 26, gender: 'male' };
 
   const [inputMessage, setInputMessage] = useState('');
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
-  const [savedRoutineMsgIds, setSavedRoutineMsgIds] = useState<Record<string, boolean>>({});
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
 
-  const handleToggleTone = (nextTone: '台式教練' | '港式教練') => {
-    setCoachTone(nextTone);
-    localStorage.setItem('ironlog_coach_tone', nextTone);
-    context?.showToast(`已切換為${nextTone}`, 'info');
-  };
-
-  const handleToggleBeginnerMode = () => {
-    const next = !beginnerMode;
-    setBeginnerMode(next);
-    localStorage.setItem('ironlog_coach_beginner_mode', next ? '1' : '0');
-    context?.showToast(
-      next ? '已開啟新手安全模式（優先安排穩定低風險動作）' : '已切換為一般訓練模式',
-      'info'
-    );
-  };
-
+  // 當使用者訂閱為 Pro 時，自動關閉 Paywall
   useEffect(() => {
     if (entitlement.isPro) {
       setShowPaywall(false);
@@ -191,9 +128,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
         if (Array.isArray(parsed)) {
           return parsed;
         }
-      } catch {
-        // ignore invalid stored chat
-      }
+      } catch {}
     }
     return [];
   });
@@ -212,43 +147,39 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
   const handleSendMessage = async (textToSend: string) => {
     if (!textToSend.trim() || isTyping) return;
 
+    // 嚴格 Pro 權限檢驗：未訂閱者完全不能呼叫 /api/coach，直接開啟 Paywall 並結束
     if (!entitlement.isPro) {
       setShowPaywall(true);
       return;
     }
 
-    const trimmed = textToSend.trim();
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
       role: 'user',
-      text: trimmed,
+      text: textToSend.trim(),
       timestamp: Date.now()
     };
 
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages(prev => [...prev, userMsg]);
     setInputMessage('');
     setIsTyping(true);
 
+    // 過濾歷史中的錯誤提示訊息，避免錯誤紀錄干擾後續 AI 生成
     const ERROR_PHRASES = [
       '正在跑步機上狂奔',
       '連線繁忙',
       '無法回應',
       '請檢查網路',
-      '暫時無法使用',
-      '操作過於頻繁',
-      '已達今日合理使用額度上限'
+      '暫時無法使用'
     ];
 
     const validHistory = messages.filter(
-      (m) => !ERROR_PHRASES.some((phrase) => m.text.includes(phrase))
+      m => !ERROR_PHRASES.some(phrase => m.text.includes(phrase))
     );
 
-    const promptForModel = beginnerMode
-      ? `【新手安全模式】${trimmed}`
-      : trimmed;
-
+    // 格式化對話紀錄，確保 Gemini API 規範：第一則必為 user 且嚴格交替
     const cleanHistory: { role: 'user' | 'model'; parts: { text: string }[] }[] = [];
-    for (const msg of [...validHistory, { ...userMsg, text: promptForModel }]) {
+    for (const msg of [...validHistory, userMsg]) {
       if (cleanHistory.length === 0 && msg.role === 'model') {
         continue;
       }
@@ -264,8 +195,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
     }
 
     try {
-      const toneParam = coachTone === '港式教練' ? 'hongkong' : 'taiwanese';
-      const aiResponseText = await chatWithCoach(cleanHistory, latest, goal, toneParam);
+      const aiResponseText = await chatWithCoach(cleanHistory, latest, goal, 'taiwanese');
 
       const modelMsg: ChatMessage = {
         id: crypto.randomUUID(),
@@ -274,55 +204,23 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
         timestamp: Date.now()
       };
 
-      setMessages((prev) => [...prev, modelMsg]);
+      setMessages(prev => [...prev, modelMsg]);
     } catch (err) {
       console.error(err);
       const errorMsg: ChatMessage = {
         id: crypto.randomUUID(),
         role: 'model',
-        text: 'IronLog 教練目前連線繁忙，暫時無法回應，請確認網路連線並稍候再試。',
+        text: 'AI 鋼鐵教練正在跑步機上狂奔，暫時無法回應，請確認網路連線並稍候再試。',
         timestamp: Date.now()
       };
-      setMessages((prev) => [...prev, errorMsg]);
+      setMessages(prev => [...prev, errorMsg]);
     } finally {
       setIsTyping(false);
     }
   };
 
-  const handleApplyRoutineToTemplates = (
-    messageId: string,
-    routineDraft: Omit<RoutineTemplate, 'id'>
-  ) => {
-    if (!context?.setCustomRoutines) return;
-    const newRoutine: RoutineTemplate = {
-      id: `ai-routine-${Date.now()}`,
-      name: routineDraft.name,
-      exercises: routineDraft.exercises.map((ex, idx) => ({
-        ...ex,
-        id: `ai-ex-${Date.now()}-${idx}`
-      }))
-    };
-    context.setCustomRoutines((prev) => [newRoutine, ...prev]);
-    setSavedRoutineMsgIds((prev) => ({ ...prev, [messageId]: true }));
-    context.showToast(`已將「${routineDraft.name}」加入課表`, 'success');
-  };
-
-  const handleStartGeneratedRoutine = (routineDraft: Omit<RoutineTemplate, 'id'>) => {
-    if (!context?.startRoutineWorkout) return;
-    const template: RoutineTemplate = {
-      id: `ai-start-${Date.now()}`,
-      name: routineDraft.name,
-      exercises: routineDraft.exercises.map((ex, idx) => ({
-        ...ex,
-        id: `ai-start-ex-${Date.now()}-${idx}`
-      }))
-    };
-    context.startRoutineWorkout(template);
-  };
-
   const handleCopyMessage = (id: string, text: string) => {
-    const { cleanText } = extractRoutineFromCoachText(text);
-    navigator.clipboard.writeText(cleanText);
+    navigator.clipboard.writeText(text);
     setCopiedMessageId(id);
     setTimeout(() => setCopiedMessageId(null), 2000);
   };
@@ -333,148 +231,81 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
     setShowClearConfirm(false);
   };
 
+  // 保留原有 4 個快捷問題按鈕
   const quickActions = [
     {
-      icon: '🔰',
-      label: '新手安全課表',
-      prompt: '我是健身新手，請根據我的身體數據與目標，幫我生成一份 45 分鐘內可完成、動作安全好上手的今日全身入門課表（附建議重量、組數與次數）。'
+      icon: '💪',
+      label: '幫我安排今日課表',
+      prompt: '請根據我目前的身體數據與目標，幫我安排一份高效的今日訓練課表（包含熱身、正式組動作、重量組數與次數建議）。'
     },
     {
-      icon: '💪',
-      label: '安排今日課表',
-      prompt: '請根據我目前的身體數據與目標，幫我安排一份高效的今日訓練課表（包含熱身重點、正式組動作、建議重量、組數與次數）。'
+      icon: '📈',
+      label: '查看近期進度',
+      prompt: '請幫我分析我目前的訓練數據與身體指標進度，並評估目前的成效與後續調整方向。'
     },
     {
       icon: '🥩',
-      label: '今天吃什麼？',
-      prompt: '請根據我的體態目標與每日熱量需求，推薦我今天健康又高蛋白的三餐與點心選擇（包含台灣超商或外食選項）。'
+      label: '今天吃什麼好？',
+      prompt: '請根據我的體態目標與每日熱量需求，推薦我今天健康又高蛋白的三餐與點心選擇（包含超商或外食選項）。'
     },
     {
       icon: '🎯',
-      label: '動作發力指導',
-      prompt: '請為我提供重量訓練核心動作（如深蹲、硬舉、臥推、划船）的標準發力要領、常見代償錯誤與關節保護建議。'
+      label: '動作指導建議',
+      prompt: '請為我提供重量訓練核心動作（如深蹲、硬舉、臥推、划船等）的標準發力要領、常見代償錯誤與受傷預防指導建議！'
     }
   ];
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-160px-env(safe-area-inset-bottom))] min-h-[520px] relative overflow-hidden bg-white rounded-[28px] border border-black/5 p-2.5 sm:p-3 shadow-xs">
-      {/* 頂部標題列：含返回按鈕、標題、語氣即時切換與清除按鈕 */}
-      <div className="flex items-center justify-between gap-2 px-1.5 py-2 border-b border-slate-100 flex-none">
-        <div className="flex items-center gap-1.5 min-w-0">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label="返回我的頁面"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-slate-600 hover:text-black hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-          )}
-          <div className="min-w-0">
-            <h1 className="text-base font-black text-slate-900 tracking-tight truncate">
-              IronLog 教練
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* 港式 / 台式語氣切換膠囊 */}
-          <div className="flex items-center bg-slate-100 rounded-full p-0.5 border border-slate-200/70">
-            <button
-              type="button"
-              onClick={() => handleToggleTone('台式教練')}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                coachTone === '台式教練'
-                  ? 'bg-[#CCFF00] text-black shadow-2xs'
-                  : 'text-slate-600 hover:text-black'
-              }`}
-            >
-              台式
-            </button>
-            <button
-              type="button"
-              onClick={() => handleToggleTone('港式教練')}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                coachTone === '港式教練'
-                  ? 'bg-[#CCFF00] text-black shadow-2xs'
-                  : 'text-slate-600 hover:text-black'
-              }`}
-            >
-              港式
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (messages.length > 0) {
-                setShowClearConfirm(true);
-              }
-            }}
-            disabled={messages.length === 0}
-            aria-label="清除聊天紀錄"
-            title="清除聊天紀錄"
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-20 transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-4 h-4 stroke-[1.8]" />
-          </button>
-        </div>
-      </div>
-
-      {/* 新手安全模式提示列 */}
-      <div className="flex items-center justify-between px-2.5 py-1.5 bg-slate-50/90 border-b border-slate-100 flex-none">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-          <ShieldCheck className={`w-3.5 h-3.5 ${beginnerMode ? 'text-[#3F6212]' : 'text-slate-400'}`} />
-          <span>{beginnerMode ? '新手安全模式：優先低風險動作與循序負重' : '一般模式：可開啟新手安全模式降低門檻'}</span>
+    <div className="flex flex-col h-[calc(100vh-175px)] relative overflow-hidden bg-white/70 rounded-[28px] border border-black/5 p-2 sm:p-3 shadow-xs">
+      {/* 頂部標題列 (極簡乾淨的 ChatGPT 頂欄風格) */}
+      <div className="flex items-center justify-between px-3 py-2 border-b border-black/5 flex-none">
+        <div className="w-8" />
+        <div className="flex items-center gap-1.5">
+          <span className="text-lg">🤖</span>
+          <h1 className="text-base font-black text-slate-900 tracking-tight">IronLog 教練</h1>
         </div>
         <button
-          type="button"
-          onClick={handleToggleBeginnerMode}
-          className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all shrink-0 cursor-pointer ${
-            beginnerMode
-              ? 'bg-[#CCFF00] text-black border border-[#3F6212]/20'
-              : 'bg-white text-slate-600 border border-slate-200 hover:text-black'
-          }`}
+          onClick={() => {
+            if (messages.length > 0) {
+              setShowClearConfirm(true);
+            }
+          }}
+          disabled={messages.length === 0}
+          title="清除聊天紀錄"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 disabled:opacity-20 transition-colors cursor-pointer"
         >
-          {beginnerMode ? '已開啟' : '開啟新手模式'}
+          <Trash2 className="w-4 h-4 stroke-[1.8]" />
         </button>
       </div>
 
-      {/* 主內容區 */}
+      {/* 主內容區：訊息滾動顯示對話 (ChatGPT iOS 垂直節奏) */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-2 sm:px-3 py-4 space-y-6">
         {messages.length === 0 ? (
+          /* 空狀態：簡約教練引導畫面 */
           <motion.div
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.2 }}
-            className="h-full flex flex-col items-center justify-center text-center px-4 py-6 space-y-3"
+            className="h-full flex flex-col items-center justify-center text-center px-4 py-8 space-y-3"
           >
-            <div className="w-16 h-16 rounded-full bg-[#CCFF00]/25 border border-[#3F6212]/20 flex items-center justify-center text-[#3F6212] shadow-2xs">
-              <Dumbbell className="w-8 h-8 stroke-[2]" />
+            <div className="w-20 h-20 rounded-full bg-[#F0FDF4] border border-[#82CC00]/30 flex items-center justify-center text-4xl shadow-2xs">
+              <span>🤖</span>
             </div>
 
             <div className="space-y-1.5 max-w-xs">
-              <h2 className="text-lg font-black text-slate-900 tracking-tight">
-                IronLog 教練（{coachTone === '港式教練' ? '港式語氣' : '台式語氣'}）
+              <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                IronLog AI 鋼鐵教練
               </h2>
               <p className="text-xs font-medium text-slate-500 leading-relaxed">
-                可直接請我生成今日課表並一鍵套用開始訓練，或詢問動作技巧、增肌減脂與超商高蛋白搭配。
+                我是你的專屬健身助手，關於訓練排程、重量突破、飲食菜單或運動恢復，隨時問我！
               </p>
             </div>
           </motion.div>
         ) : (
+          /* 對話訊息列表 (ChatGPT iOS 式：右側淡色氣泡，左側無框排版) */
           <div className="space-y-6 pt-1">
             {messages.map((m) => {
               const isModel = m.role === 'model';
-              const extracted = isModel
-                ? extractRoutineFromCoachText(m.text)
-                : { cleanText: m.text, routine: null };
-              const renderedMarkdown = isModel
-                ? normalizeMarkdownBold(extracted.cleanText)
-                : m.text;
-              const isSavedRoutine = Boolean(savedRoutineMsgIds[m.id]);
-
               return (
                 <motion.div
                   key={m.id}
@@ -484,108 +315,28 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
                   className={`flex ${isModel ? 'justify-start' : 'justify-end'}`}
                 >
                   {isModel ? (
-                    <div className="flex gap-2.5 items-start max-w-[97%] sm:max-w-[92%] w-full">
-                      <div className="w-7 h-7 rounded-full bg-[#CCFF00]/30 border border-[#3F6212]/20 flex items-center justify-center text-[#3F6212] shrink-0 mt-0.5">
-                        <Dumbbell className="w-3.5 h-3.5 stroke-[2.2]" />
+                    /* AI 教練回覆：ChatGPT 式無框排版，專注文字閱讀 */
+                    <div className="flex gap-2.5 sm:gap-3 items-start max-w-[96%] sm:max-w-[92%]">
+                      <div className="w-6 h-6 rounded-full bg-[#F0FDF4] border border-[#82CC00]/30 flex items-center justify-center text-xs shrink-0 mt-0.5 shadow-2xs">
+                        🤖
                       </div>
-                      <div className="flex-1 min-w-0 space-y-3">
+                      <div className="flex-1 min-w-0">
                         <div className="text-slate-800 text-sm leading-relaxed overflow-x-auto selection:bg-[#CCFF00] selection:text-black">
-                          <Markdown components={markdownComponents}>{renderedMarkdown}</Markdown>
+                          <Markdown components={markdownComponents}>{m.text}</Markdown>
                         </div>
 
-                        {/* AI 生成課表預覽卡：一鍵套用至課表 或 直接開始今日訓練 */}
-                        {extracted.routine && (
-                          <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3.5 space-y-3 shadow-2xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="min-w-0">
-                                <span className="text-[10px] font-bold text-[#3F6212] uppercase tracking-wider block">
-                                  AI 建議課表
-                                </span>
-                                <h4 className="text-sm font-black text-slate-900 leading-snug">
-                                  {extracted.routine.name}
-                                </h4>
-                              </div>
-                              <span className="text-[11px] font-bold text-slate-600 bg-white border border-slate-200 px-2.5 py-0.5 rounded-full shrink-0">
-                                {extracted.routine.exercises.length} 個動作
-                              </span>
-                            </div>
-
-                            <div className="divide-y divide-slate-200/70 bg-white rounded-xl border border-slate-200/70 px-3">
-                              {extracted.routine.exercises.map((ex, idx) => (
-                                <div key={idx} className="py-2 flex items-center justify-between gap-2 text-xs">
-                                  <div className="min-w-0 flex items-center gap-2">
-                                    <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
-                                      {MUSCLE_LABEL_MAP[ex.muscleGroup] || '訓練'}
-                                    </span>
-                                    <span className="font-bold text-slate-900 truncate">
-                                      {ex.name}
-                                    </span>
-                                  </div>
-                                  <span className="text-[11px] font-semibold text-slate-600 shrink-0 tabular-nums">
-                                    {ex.defaultSets} 組 × {ex.defaultReps} 次
-                                    {ex.defaultWeight > 0 ? ` · ${ex.defaultWeight} kg` : ' · 自體'}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleApplyRoutineToTemplates(m.id, extracted.routine!)
-                                }
-                                disabled={isSavedRoutine}
-                                className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                                  isSavedRoutine
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
-                                    : 'bg-white hover:bg-slate-100 text-slate-900 border border-slate-300'
-                                }`}
-                              >
-                                {isSavedRoutine ? (
-                                  <>
-                                    <Check className="w-3.5 h-3.5" />
-                                    <span>已加入課表</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <BookmarkPlus className="w-3.5 h-3.5" />
-                                    <span>套用至課表</span>
-                                  </>
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleStartGeneratedRoutine(extracted.routine!)}
-                                className="py-2.5 px-3 rounded-xl bg-[#CCFF00] hover:bg-[#b8e600] active:scale-[0.98] text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
-                              >
-                                <Play className="w-3.5 h-3.5 fill-current" />
-                                <span>開始今日訓練</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="flex items-center gap-3 text-slate-400 text-[10px] select-none">
+                        <div className="flex items-center gap-3 mt-2.5 text-slate-400 text-[10px] select-none">
                           <span>
-                            {new Date(m.timestamp).toLocaleTimeString([], {
-                              hour: '2-digit',
-                              minute: '2-digit'
-                            })}
+                            {new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
 
-                          {(m.text.includes('正在跑步機上狂奔') ||
-                            m.text.includes('連線繁忙') ||
-                            m.text.includes('稍候再試')) && (
+                          {(m.text.includes('正在跑步機上狂奔') || m.text.includes('連線繁忙') || m.text.includes('稍候再試')) && (
                             <button
-                              type="button"
                               onClick={() => {
-                                const msgIndex = messages.findIndex((msg) => msg.id === m.id);
-                                const prevUserMsg = [...messages.slice(0, msgIndex)]
-                                  .reverse()
-                                  .find((msg) => msg.role === 'user');
+                                const msgIndex = messages.findIndex(msg => msg.id === m.id);
+                                const prevUserMsg = [...messages.slice(0, msgIndex)].reverse().find(msg => msg.role === 'user');
                                 if (prevUserMsg) {
-                                  setMessages((prev) => prev.filter((msg) => msg.id !== m.id));
+                                  setMessages(prev => prev.filter(msg => msg.id !== m.id));
                                   handleSendMessage(prevUserMsg.text);
                                 }
                               }}
@@ -597,14 +348,13 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
                           )}
 
                           <button
-                            type="button"
                             onClick={() => handleCopyMessage(m.id, m.text)}
                             className="hover:text-slate-700 flex items-center gap-1 font-medium transition-colors cursor-pointer"
                           >
                             {copiedMessageId === m.id ? (
                               <>
-                                <Check className="w-3 h-3 text-emerald-600" />
-                                <span className="text-emerald-600">已複製</span>
+                                <Check className="w-3 h-3 text-[#10B981]" />
+                                <span className="text-[#10B981]">已複製</span>
                               </>
                             ) : (
                               <>
@@ -617,15 +367,13 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
                       </div>
                     </div>
                   ) : (
+                    /* 使用者提問：簡潔右側淡色氣泡 */
                     <div className="max-w-[82%] sm:max-w-[76%] rounded-[20px] rounded-br-xs bg-[#F4F4F6] border border-slate-200/50 text-slate-900 px-4 py-2.5 shadow-2xs">
                       <div className="text-sm font-medium leading-relaxed whitespace-pre-wrap break-words text-slate-900">
                         {m.text}
                       </div>
                       <div className="text-[10px] text-slate-400 font-medium text-right mt-1 select-none">
-                        {new Date(m.timestamp).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
+                        {new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </div>
                     </div>
                   )}
@@ -633,31 +381,23 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
               );
             })}
 
+            {/* 思考中狀態 (ChatGPT 呼吸圓點微動態) */}
             {isTyping && (
               <motion.div
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="flex gap-2.5 items-center justify-start"
+                className="flex gap-2.5 sm:gap-3 items-center justify-start"
               >
-                <div className="w-7 h-7 rounded-full bg-[#CCFF00]/30 border border-[#3F6212]/20 flex items-center justify-center text-[#3F6212] shrink-0">
-                  <Dumbbell className="w-3.5 h-3.5 stroke-[2.2]" />
+                <div className="w-6 h-6 rounded-full bg-[#F0FDF4] border border-[#82CC00]/30 flex items-center justify-center text-xs shrink-0 shadow-2xs">
+                  🤖
                 </div>
                 <div className="flex items-center gap-2 py-1 text-xs text-slate-500 font-medium">
                   <div className="flex gap-1 items-center">
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce"
-                      style={{ animationDelay: '0ms' }}
-                    />
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce"
-                      style={{ animationDelay: '150ms' }}
-                    />
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce"
-                      style={{ animationDelay: '300ms' }}
-                    />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '300ms' }} />
                   </div>
-                  <span>IronLog 教練正在整理建議...</span>
+                  <span>教練正在思考建議...</span>
                 </div>
               </motion.div>
             )}
@@ -666,13 +406,13 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
         )}
       </div>
 
-      {/* 底部功能區 */}
-      <div className="flex-none pt-2 border-t border-slate-100 space-y-2 px-1">
+      {/* 底部功能區 (2x2 快捷按鈕 + 會員狀態標示 + 簡潔輸入框) */}
+      <div className="flex-none pt-2 border-t border-black/5 space-y-2 px-1">
+        {/* 4 個快捷問題按鈕 (2x2 網格，輕巧低彩度) */}
         <div className="grid grid-cols-2 gap-2">
           {quickActions.map((action, idx) => (
             <button
               key={idx}
-              type="button"
               onClick={() => {
                 if (!entitlement.isPro) {
                   setShowPaywall(true);
@@ -692,12 +432,12 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
           ))}
         </div>
 
-        {/* 會員狀態標示 */}
+        {/* AI 教練會員狀態標示 */}
         <div className="flex items-center justify-between px-1 text-[11px] font-bold">
           {entitlement.isPro ? (
-            <span className="text-[#3F6212] font-bold flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-[#3F6212]" />
-              <span>IronLog Pro 已解鎖（每日合理使用額度）</span>
+            <span className="text-[#82CC00] font-black flex items-center gap-1">
+              <Sparkles className="w-3 h-3 text-[#82CC00]" />
+              <span>Pro 尊榮版：AI 鋼鐵教練無限次對話使用中</span>
             </span>
           ) : (
             <button
@@ -707,7 +447,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
             >
               <span className="flex items-center gap-1">
                 <Lock className="w-3 h-3 text-slate-600" />
-                <span>IronLog 教練為 Pro 專屬功能</span>
+                <span>AI 鋼鐵教練為 Pro 專屬功能</span>
               </span>
               <span className="text-black bg-[#CCFF00] hover:bg-[#b8e600] px-2.5 py-0.5 rounded-full font-black text-[10px] flex items-center gap-1 shadow-2xs transition-all active:scale-95">
                 <Sparkles className="w-2.5 h-2.5 text-black" />
@@ -717,7 +457,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
           )}
         </div>
 
-        {/* 輸入框與發送按鈕 */}
+        {/* 簡潔的輸入框與發送按鈕 (ChatGPT 淺灰膠囊風格) */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -729,9 +469,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
             <input
               ref={inputRef}
               type="text"
-              placeholder={
-                entitlement.isPro ? '向 IronLog 教練提問或生成課表...' : '升級 Pro 解鎖向教練提問...'
-              }
+              placeholder={entitlement.isPro ? "問教練任何問題..." : "升級 Pro 解鎖向教練提問..."}
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
               disabled={isTyping}
@@ -752,7 +490,6 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
           <button
             type="submit"
             disabled={!inputMessage.trim() || isTyping}
-            aria-label="送出訊息"
             className="w-11 h-11 rounded-full bg-slate-900 hover:bg-black active:scale-95 disabled:opacity-30 disabled:scale-100 flex items-center justify-center text-white shadow-sm transition-all shrink-0 cursor-pointer"
           >
             <Send className="w-4 h-4 text-white fill-white ml-0.5" />
@@ -780,18 +517,16 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
               </div>
               <h3 className="text-base font-black text-slate-900">清除對話紀錄？</h3>
               <p className="text-xs text-slate-500 font-medium">
-                這將清空與 IronLog 教練的本機聊天記錄，不會影響已套用的訓練課表。
+                這將清空與教練的聊天記錄並回到初始引導畫面。
               </p>
               <div className="flex gap-2.5 pt-2">
                 <button
-                  type="button"
                   onClick={() => setShowClearConfirm(false)}
                   className="flex-1 py-2.5 bg-slate-100 text-slate-700 rounded-xl font-bold text-xs cursor-pointer"
                 >
                   取消
                 </button>
                 <button
-                  type="button"
                   onClick={handleClearChat}
                   className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-md cursor-pointer"
                 >
@@ -807,8 +542,8 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
       <ProPaywall
         isOpen={showPaywall}
         onClose={() => setShowPaywall(false)}
-        featureTitle="IronLog 教練"
-        featureDescription="升級 IronLog Pro 即可向教練諮詢、切換港式／台式語氣，並一鍵套用生成的個人課表。"
+        featureTitle="AI 鋼鐵教練"
+        featureDescription="升級 IronLog Pro 即可享受無限次即時 AI 教練對話與專屬指導。"
       />
     </div>
   );

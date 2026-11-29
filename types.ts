@@ -27,7 +27,6 @@ export interface Exercise {
 export interface WorkoutSession {
   id: string;
   startTime: number;
-  isActive?: boolean; // 是否為已明確啟動的進行中訓練
   timerStartedAt?: number | null; // 點擊「開始」或「繼續」時的時間戳記（暫停或未開始時為 null）
   timerAccumulatedMs?: number; // 暫停時已累積之毫秒數
   timerStatus?: 'idle' | 'running' | 'paused'; // 運動計時器狀態
@@ -63,7 +62,6 @@ export interface UserGoal {
   targetWeight: number;
   startWeight: number;
   activityLevel: 1.2 | 1.375 | 1.55 | 1.725 | 1.9;
-  targetWeeks?: number; // 預計達成目標週數（可選，納入熱量與進度試算）
   proteinRatio?: number;
   carbRatio?: number;
   fatRatio?: number;

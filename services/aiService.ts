@@ -1,171 +1,21 @@
-import { BodyMetric, RoutineTemplate, UserGoal } from "../types";
-import { normalizeMuscleGroupToCore } from "../utils/fitnessMath";
-
-async function fetchJsonWithRetry(
-  url: string,
-  payload: unknown,
-  retries: number = 1
-): Promise<{ ok: boolean; status: number; data: any }> {
-  let lastError: any = null;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      // 針對 502/503/504 暫時性錯誤進行一次重試；4xx（含 429 額度限制）不重試
-      if (!res.ok && (res.status === 502 || res.status === 503 || res.status === 504) && attempt < retries) {
-        await new Promise((r) => setTimeout(r, 700));
-        continue;
-      }
-      return { ok: res.ok, status: res.status, data };
-    } catch (err) {
-      lastError = err;
-      if (attempt < retries) {
-        await new Promise((r) => setTimeout(r, 700));
-        continue;
-      }
-    }
-  }
-  throw lastError || new Error('網路連線異常');
-}
+import { BodyMetric, UserGoal } from "../types";
 
 export const generateDietarySuggestions = async (metrics: BodyMetric, goal: UserGoal): Promise<string> => {
   try {
-    const { ok, data } = await fetchJsonWithRetry('/api/diet/suggestions', { metrics, goal });
-    if (!ok) {
-      return data?.error || "AI 飲食建議暫時無法使用，請確認網路連線並稍後再試。";
+    const res = await fetch('/api/diet/suggestions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ metrics, goal }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      return err.error || "AI 分析服務暫時無法使用，請檢查網路或稍後再試。";
     }
-    return data?.text || "AI 飲食建議暫時無法使用，請確認網路連線並稍後再試。";
+    const data = await res.json();
+    return data.text || "AI 分析服務暫時無法使用，請檢查網路或稍後再試。";
   } catch (error) {
     console.warn("generateDietarySuggestions fetch error:", error);
-    return "AI 飲食建議暫時無法使用，請確認網路連線並稍後再試。";
-  }
-};
-
-/**
- * 修正 CommonMark 處理中文標點緊鄰 **粗體** 時失效導致星號外露的問題
- * 依 CommonMark flanking delimiter 規則：
- * - 若開啟 ** 前方為中文字/英數，且內部以標點開頭（如「建議**（新手）**」），於前側補空格
- * - 若結尾 ** 內部以標點結尾，且後方為中文字/英數（如「**重點：**內容」），於後側補空格
- * - 同時去除 ** 內部多餘首尾空白（如「** 蛋白質 **」→「**蛋白質**」）
- */
-export const normalizeMarkdownBold = (rawText: string): string => {
-  if (!rawText) return '';
-
-  const CJK_OR_ASCII_PUNCT = /[！＂＃＄％＆＇（）＊＋，－．／：；＜＝＞？＠［＼］＾＿｀｛｜｝～、。「」『』【】《》〈〉—…!-/:-@[-`{-~]/;
-  const NON_SPACE_NON_PUNCT = /[^\s！＂＃＄％＆＇（）＊＋，－．／：；＜＝＞？＠［＼］＾＿｀｛｜｝～、。「」『』【】《》〈〉—…!-/:-@[-`{-~]/;
-
-  // 跳過 fenced code blocks，避免改動程式碼區塊
-  const segments = rawText.split(/(```[\s\S]*?```)/g);
-  return segments
-    .map((segment) => {
-      if (segment.startsWith('```')) return segment;
-      return segment
-        .split('\n')
-        .map((line) => {
-          // 僅處理包含成對 ** 的文字行
-          if (!line.includes('**')) return line;
-          return line.replace(/\*\*([^*\n]+?)\*\*/g, (match, inner: string, offset: number, fullLine: string) => {
-            const trimmed = inner.trim();
-            if (!trimmed) return match;
-
-            const prevChar = offset > 0 ? fullLine[offset - 1] : '';
-            const nextChar = offset + match.length < fullLine.length ? fullLine[offset + match.length] : '';
-            const firstInner = trimmed[0];
-            const lastInner = trimmed[trimmed.length - 1];
-
-            const needsLeadingSpace =
-              Boolean(prevChar) &&
-              NON_SPACE_NON_PUNCT.test(prevChar) &&
-              CJK_OR_ASCII_PUNCT.test(firstInner);
-
-            const needsTrailingSpace =
-              Boolean(nextChar) &&
-              CJK_OR_ASCII_PUNCT.test(lastInner) &&
-              NON_SPACE_NON_PUNCT.test(nextChar);
-
-            return `${needsLeadingSpace ? ' ' : ''}**${trimmed}**${needsTrailingSpace ? ' ' : ''}`;
-          });
-        })
-        .join('\n');
-    })
-    .join('');
-};
-
-/**
- * 解析 IronLog 教練回覆中的結構化課表區塊 (```ironlog-routine ... ```)
- * 並驗證欄位安全後轉為可供「套用至課表」或「開始今日訓練」的 RoutineTemplate 結構
- */
-export interface ExtractedCoachRoutine {
-  cleanText: string;
-  routine: Omit<RoutineTemplate, 'id'> | null;
-}
-
-export const extractRoutineFromCoachText = (rawText: string): ExtractedCoachRoutine => {
-  if (!rawText) {
-    return { cleanText: '', routine: null };
-  }
-
-  const blockRegex = /```ironlog-routine\s*([\s\S]*?)```/i;
-  const match = rawText.match(blockRegex);
-
-  if (!match || !match[1]) {
-    return { cleanText: rawText, routine: null };
-  }
-
-  const cleanText = rawText.replace(blockRegex, '').replace(/\n{3,}/g, '\n\n').trim();
-
-  try {
-    const parsed = JSON.parse(match[1].trim());
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.exercises)) {
-      return { cleanText, routine: null };
-    }
-
-    const name =
-      typeof parsed.name === 'string' && parsed.name.trim()
-        ? parsed.name.trim().slice(0, 40)
-        : 'AI 教練建議課表';
-
-    const validExercises = parsed.exercises
-      .slice(0, 10)
-      .map((ex: any, index: number) => {
-        const exName = typeof ex?.name === 'string' ? ex.name.trim().slice(0, 40) : '';
-        if (!exName) return null;
-
-        const defaultSets = Math.min(10, Math.max(1, Math.round(Number(ex?.defaultSets) || 3)));
-        const defaultReps = Math.min(60, Math.max(1, Math.round(Number(ex?.defaultReps) || 10)));
-        const rawWeight = Number(ex?.defaultWeight);
-        const defaultWeight = Number.isFinite(rawWeight)
-          ? Math.min(400, Math.max(0, Math.round(rawWeight * 2) / 2))
-          : 0;
-
-        return {
-          id: `coach-ex-${index}-${exName}`,
-          name: exName,
-          muscleGroup: normalizeMuscleGroupToCore(ex?.muscleGroup),
-          defaultSets,
-          defaultReps,
-          defaultWeight,
-        };
-      })
-      .filter(Boolean) as RoutineTemplate['exercises'];
-
-    if (validExercises.length === 0) {
-      return { cleanText, routine: null };
-    }
-
-    return {
-      cleanText,
-      routine: {
-        name,
-        exercises: validExercises,
-      },
-    };
-  } catch {
-    return { cleanText, routine: null };
+    return "AI 分析服務暫時無法使用，請檢查網路連線並稍候再試。";
   }
 };
 
@@ -252,6 +102,7 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
   }
 
   const extractNumberOrRange = (str: string): number => {
+    // 優先匹配範圍如 "680 - 750", "320~350", "320 至 350"
     const rangeMatch = str.match(/(\d+(?:\.\d+)?)\s*(?:[-~～至]|到)\s*(\d+(?:\.\d+)?)/);
     if (rangeMatch) {
       const n1 = parseFloat(rangeMatch[1]);
@@ -260,6 +111,7 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
         return Math.round((n1 + n2) / 2);
       }
     }
+    // 單一數字
     const singleMatch = str.match(/(\d+(?:\.\d+)?)/);
     if (singleMatch) {
       const n = parseFloat(singleMatch[1]);
@@ -279,6 +131,7 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
   for (const rawLine of lines) {
     const line = rawLine.trim();
 
+    // 1. 食物名稱（匹配 🍱 食物：XXX 或 食物：XXX）
     if (!name && (line.includes('食物') || line.includes('🍱'))) {
       const match = line.match(/(?:🍱\s*)?(?:\*\*)?食物(?:\*\*)?[：:]\s*(.+)/);
       if (match && match[1]) {
@@ -286,6 +139,7 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
       }
     }
 
+    // 2. 熱量（匹配 🔥 熱量：約 XXX kcal 或 熱量：XXX 或行中帶有 kcal / 大卡）
     if (calories === 0 && (line.includes('熱量') || line.includes('🔥') || /kcal|大卡/i.test(line))) {
       const match = line.match(/(?:🔥\s*)?(?:\*\*)?熱量(?:\*\*)?[：:]\s*(.+)/);
       if (match && match[1]) {
@@ -298,6 +152,7 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
       }
     }
 
+    // 3. 蛋白質（匹配 🥩 蛋白質：XX g）
     if (protein === 0 && (line.includes('蛋白質') || line.includes('🥩'))) {
       const match = line.match(/(?:🥩\s*)?(?:\*\*)?蛋白質(?:\*\*)?[：:]\s*(.+)/);
       if (match && match[1]) {
@@ -305,6 +160,7 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
       }
     }
 
+    // 4. 碳水（匹配 🍚 碳水：XX g）
     if (carbs === 0 && (line.includes('碳水') || line.includes('🍚'))) {
       const match = line.match(/(?:🍚\s*)?(?:\*\*)?碳水(?:化合物)?(?:\*\*)?[：:]\s*(.+)/);
       if (match && match[1]) {
@@ -312,6 +168,7 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
       }
     }
 
+    // 5. 脂肪（匹配 🥑 脂肪：XX g）
     if (fat === 0 && (line.includes('脂肪') || line.includes('🥑'))) {
       const match = line.match(/(?:🥑\s*)?(?:\*\*)?脂肪(?:\*\*)?[：:]\s*(.+)/);
       if (match && match[1]) {
@@ -320,6 +177,7 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
     }
   }
 
+  // 若依行未抓到熱量，進行全文檢索任意帶有 kcal 或 大卡 或 熱量 的數值
   if (calories === 0) {
     const fullCalMatch = text.match(/(\d+(?:\.\d+)?(?:\s*[-~～至]\s*\d+(?:\.\d+)?)?)\s*(?:kcal|大卡)/i) ||
       text.match(/(?:熱量|卡路里)[^\d]*(\d+(?:\.\d+)?(?:\s*[-~～至]\s*\d+(?:\.\d+)?)?)/i);
@@ -346,37 +204,44 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
 
 export const analyzeFoodImage = async (base64Image: string): Promise<string> => {
   try {
-    const { ok, data } = await fetchJsonWithRetry('/api/diet/analysis', { image: base64Image });
-    if (!ok) {
-      return data?.error || "食物影像分析失敗，請確認網路連線或重新上傳照片。";
+    const res = await fetch('/api/diet/analysis', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: base64Image }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      return err.error || "食物影像分析失敗，請檢查網路連線或重新上傳照片。";
     }
-    const rawText = data?.text || "食物影像分析失敗，請確認網路連線或重新上傳照片。";
+    const data = await res.json();
+    const rawText = data.text || "食物影像分析失敗，請檢查網路連線或重新上傳照片。";
     return sanitizeFoodAnalysisText(rawText);
   } catch (error) {
     console.warn("analyzeFoodImage fetch error:", error);
-    return "食物影像分析失敗，請確認網路連線或重新上傳照片。";
+    return "食物影像分析失敗，請檢查網路連線或重新上傳照片。";
   }
 };
 
 export const chatWithCoach = async (
-  messages: { role: 'user' | 'model'; parts: { text: string }[] }[],
-  metrics: BodyMetric,
+  messages: { role: 'user' | 'model'; parts: { text: string }[] }[], 
+  metrics: BodyMetric, 
   goal: UserGoal,
   coachTone: string = 'taiwanese'
 ): Promise<string> => {
   try {
-    const { ok, data } = await fetchJsonWithRetry('/api/coach', {
-      messages,
-      metrics,
-      goal,
-      coachTone,
+    const res = await fetch('/api/coach', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages, metrics, goal, coachTone }),
     });
-    if (!ok) {
-      return data?.error || "IronLog 教練目前連線繁忙，請確認網路連線並稍候再試。";
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      return err.error || "AI 鋼鐵教練正在跑步機上狂奔，暫時無法回應，請確認網路連線並稍候再試。";
     }
-    return data?.text || "IronLog 教練目前連線繁忙，請確認網路連線並稍候再試。";
+    const data = await res.json();
+    return data.text || "AI 鋼鐵教練正在跑步機上狂奔，暫時無法回應，請確認網路連線並稍候再試。";
   } catch (error) {
     console.warn("chatWithCoach fetch error:", error);
-    return "IronLog 教練目前連線繁忙，請確認網路連線並稍候再試。";
+    return "AI 鋼鐵教練正在跑步機上狂奔，暫時無法回應，請確認網路連線並稍候再試。";
   }
 };
