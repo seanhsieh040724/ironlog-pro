@@ -1,7 +1,7 @@
 import React, { useContext, useMemo, useState, useEffect, useRef } from 'react';
 import { AppContext } from '../App';
 import { BodyMetric, UserGoal, FoodItem } from '../types';
-import { getBMIAnalysis, calculateSuggestedCalories, calculateMacros, calculateWaterIntake } from '../utils/fitnessMath';
+import { getBMIAnalysis, calculateSuggestedCalories, calculateMacros, calculateMacroPercentages, calculateWaterIntake } from '../utils/fitnessMath';
 import { 
   Target, Activity, Trash2, Flame, Edit3, CheckCircle2, Save, Beef, Soup, 
   Droplets, GlassWater, Plus, Share2, ScanBarcode, Camera, Sparkles, 
@@ -52,10 +52,7 @@ export const DietView: React.FC = () => {
     type: 'maintain', 
     targetWeight: 75, 
     startWeight: 75, 
-    activityLevel: 1.55,
-    proteinRatio: 35,
-    carbRatio: 25,
-    fatRatio: 40
+    activityLevel: 1.55
   };
   const setGlobalGoal = context?.setGoal || (() => {});
   const setBodyMetrics = context?.setBodyMetrics || (() => {});
@@ -300,28 +297,38 @@ export const DietView: React.FC = () => {
     setTimeout(() => setToastMessage(null), 2500);
   };
 
-  // 目標熱量 (TDEE / 每日目標)
+  // 目標熱量 (TDEE / 每日目標 — 與「我的」設定共用同一計算公式)
   const targetCalories = useMemo(() => {
     const w = latest.weight > 0 ? latest.weight : 75;
     const h = latest.height > 0 ? latest.height : 178;
     const a = latest.age > 0 ? latest.age : 26;
-    const cal = calculateSuggestedCalories(w, h, a, latest.gender, globalGoal.type, globalGoal.activityLevel);
-    return cal || 2941;
+    const cal = calculateSuggestedCalories(
+      w,
+      h,
+      a,
+      latest.gender,
+      globalGoal.type,
+      globalGoal.activityLevel,
+      globalGoal.targetWeight,
+      globalGoal.targetWeeks
+    );
+    return cal || 2200;
   }, [latest, globalGoal]);
 
-  // 目標三大營養素 (克數)
+  // 目標三大營養素 (克數 — 僅在明確自訂時套用自訂比例，否則依體重公式計算)
   const targetMacros = useMemo(() => {
     const w = latest.weight > 0 ? latest.weight : 75;
-    const pRatio = globalGoal.proteinRatio || 35;
-    const cRatio = globalGoal.carbRatio || 25;
-    const fRatio = globalGoal.fatRatio || 40;
-
     return calculateMacros(targetCalories, w, globalGoal.type, {
-      protein: pRatio,
-      carbs: cRatio,
-      fats: fRatio
+      protein: globalGoal.proteinRatio,
+      carbs: globalGoal.carbRatio,
+      fats: globalGoal.fatRatio
     });
   }, [targetCalories, latest.weight, globalGoal]);
+
+  // 依實際克數目標反算三大營養素熱量佔比（蛋白 4 / 碳水 4 / 脂肪 9 kcal，總和必為 100%）
+  const macroPercentages = useMemo(() => {
+    return calculateMacroPercentages(targetMacros.protein, targetMacros.carbs, targetMacros.fats);
+  }, [targetMacros]);
 
   // 已攝取三大營養素與熱量
   const consumed = useMemo(() => {
@@ -730,18 +737,18 @@ export const DietView: React.FC = () => {
 
   return (
     <div className="space-y-4 pb-28">
-      {/* 頂部大標題：食物分析 (與截圖一致) */}
+      {/* 頂部大標題：統一命名為「飲食分析」 */}
       <div className="px-1 pt-1">
-        <h1 className="text-2xl font-black text-slate-900 tracking-tight">食物分析</h1>
+        <h1 className="text-2xl font-black text-slate-900 tracking-tight">飲食分析</h1>
       </div>
 
-      {/* 頂部頁籤切換：營養攝取 vs 超市掃描 (與截圖 100% 一致) */}
+      {/* 頂部頁籤切換：營養攝取 vs 超市掃描 */}
       <div className="flex border-b border-black/10 -mx-1 px-1">
         <button
           onClick={() => setActiveSubTab('macros')}
-          className={`flex-1 py-3 text-center text-sm font-black transition-all relative ${
+          className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-black transition-all relative ${
             activeSubTab === 'macros'
-              ? 'text-[#82CC00]'
+              ? 'text-slate-900'
               : 'text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -749,16 +756,16 @@ export const DietView: React.FC = () => {
           {activeSubTab === 'macros' && (
             <motion.div
               layoutId="dietTabIndicator"
-              className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#82CC00]"
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-black"
             />
           )}
         </button>
 
         <button
           onClick={() => setActiveSubTab('scanner')}
-          className={`flex-1 py-3 text-center text-sm font-black transition-all relative ${
+          className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-black transition-all relative ${
             activeSubTab === 'scanner'
-              ? 'text-[#82CC00]'
+              ? 'text-slate-900'
               : 'text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -766,7 +773,7 @@ export const DietView: React.FC = () => {
           {activeSubTab === 'scanner' && (
             <motion.div
               layoutId="dietTabIndicator"
-              className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#82CC00]"
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-black"
             />
           )}
         </button>
@@ -923,29 +930,21 @@ export const DietView: React.FC = () => {
 
                   <button
                     onClick={() => {
-                      setRecalcForm({
-                        weight: latest.weight || 75,
-                        targetWeight: globalGoal.targetWeight || latest.weight || 75,
-                        height: latest.height || 178,
-                        age: latest.age || 26,
-                        gender: latest.gender || 'male',
-                        goalType: globalGoal.type || 'maintain',
-                        activityLevel: globalGoal.activityLevel || 1.55,
-                        proteinRatio: globalGoal.proteinRatio || 35,
-                        carbRatio: globalGoal.carbRatio || 25,
-                        fatRatio: globalGoal.fatRatio || 40
-                      });
-                      setShowRecalcModal(true);
+                      if (context?.openNutritionModal) {
+                        context.openNutritionModal();
+                      } else {
+                        setShowRecalcModal(true);
+                      }
                     }}
-                    className="bg-slate-100 hover:bg-[#CCFF00]/20 text-slate-800 hover:text-black px-3.5 py-1.5 rounded-full text-xs font-black transition-all active:scale-95 shadow-2xs"
+                    className="bg-slate-100 hover:bg-[#CCFF00]/30 text-slate-800 hover:text-black px-3.5 py-2 rounded-full text-xs font-black transition-all active:scale-95 shadow-2xs"
                   >
-                    重新計算
+                    調整目標
                   </button>
                 </div>
               </div>
 
               <div>
-                <div className="text-5xl font-black text-slate-900 tracking-tight leading-none">
+                <div className="text-5xl font-black text-slate-900 tracking-tight leading-none tabular-nums">
                   {targetCalories}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 mt-2">
@@ -968,25 +967,25 @@ export const DietView: React.FC = () => {
               </div>
             </div>
 
-            {/* 卡片 2：今日營養攝取 (Today's Macros) (與截圖 100% 一致) */}
+            {/* 卡片 2：今日營養攝取 */}
             <div className="bg-white rounded-[28px] p-6 border border-black/5 shadow-sm space-y-5">
               {/* 頂部標題與分享圖示 */}
               <div className="flex items-center justify-between">
                 <h2 className="text-base md:text-lg font-black text-slate-900 tracking-tight">
-                  {selectedDateKey === todayKey ? "今日營養攝取（Today's Macros）" : `${selectedDateKey} 營養攝取`}
+                  {selectedDateKey === todayKey ? '今日營養攝取' : `${selectedDateKey} 營養攝取`}
                 </h2>
                 <button
                   onClick={handleShareMacros}
                   title="分享今日營養摘要"
-                  className="text-slate-600 hover:text-[#82CC00] p-1.5 rounded-xl hover:bg-slate-50 transition-colors"
+                  className="text-slate-600 hover:text-[#3F6212] p-2 rounded-xl hover:bg-slate-50 transition-colors"
                 >
                   <Share2 className="w-5 h-5 stroke-[2]" />
                 </button>
               </div>
 
-              {/* 說明文字 */}
-              <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                依 TDEE 熱量估算三大營養素目標（蛋白 {globalGoal.proteinRatio || 35}% · 碳水 {globalGoal.carbRatio || 25}% · 脂肪 {globalGoal.fatRatio || 40}%）。
+              {/* 說明文字：動態由實際克數目標換算（4/4/9 kcal），保證與下方克數及「我的」完全一致 */}
+              <p className="text-xs text-slate-600 font-medium leading-relaxed">
+                依每日目標換算三大營養素比例（蛋白 {macroPercentages.protein}% · 碳水 {macroPercentages.carbs}% · 脂肪 {macroPercentages.fats}%）。
               </p>
 
               {/* 剩餘可攝取大卡 Banner (綠色主題高亮膠囊) */}

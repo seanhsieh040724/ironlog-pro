@@ -64,7 +64,6 @@
     </script>
     <style>
         * {
-            font-weight: normal !important;
             box-sizing: border-box;
         }
         html, body {
@@ -91,23 +90,26 @@
             display: flex;
             flex-direction: column;
         }
-        .text-neon-green { color: #82CC00; }
+        /* WCAG AA accessible dark lime-green for text/icons on white */
+        .text-neon-green { color: #3F6212; }
         .bg-neon-green { background-color: #CCFF00; }
         .glass {
-            background: rgba(255, 255, 255, 0.7);
+            background: rgba(255, 255, 255, 0.78);
             backdrop-filter: blur(20px);
             -webkit-backdrop-filter: blur(20px);
             border: 1px solid rgba(0, 0, 0, 0.05);
         }
         .glow-green { 
-            box-shadow: 0 4px 20px rgba(204, 255, 0, 0.2); 
+            box-shadow: 0 4px 20px rgba(204, 255, 0, 0.25); 
         }
         .glow-green:active {
-            box-shadow: 0 2px 10px rgba(204, 255, 0, 0.3);
+            box-shadow: 0 2px 10px rgba(204, 255, 0, 0.35);
         }
         
         ::-webkit-scrollbar { display: none; }
+        .safe-top { padding-top: env(safe-area-inset-top); }
         .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+        .safe-bottom-sheet { padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
     </style>
     <link rel="stylesheet" href="/index.css">
 </head>

@@ -143,7 +143,7 @@ export const ExercisePrChart: React.FC<ExercisePrChartProps> = ({
             className="px-6 py-3 rounded-xl bg-black hover:bg-slate-800 active:scale-95 text-[#CCFF00] font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer"
           >
             <Target className="w-4 h-4 stroke-[2.5]" />
-            <span>立即前往錄入訓練</span>
+            <span>立即前往記錄訓練</span>
           </button>
         )}
       </div>
@@ -166,7 +166,7 @@ export const ExercisePrChart: React.FC<ExercisePrChartProps> = ({
               <span className="text-xs font-black text-slate-500 uppercase">kg</span>
             </div>
             <span className="text-[11px] font-bold text-slate-500 mt-1 block">
-              完成次數：{single.bestReps} reps
+              完成次數：{single.bestReps} 次
             </span>
           </div>
 
@@ -178,7 +178,7 @@ export const ExercisePrChart: React.FC<ExercisePrChartProps> = ({
               <Calendar className="w-4 h-4 text-black" />
               <span className="text-sm sm:text-base font-black text-black">{single.fullDateStr}</span>
             </div>
-            <span className="text-[11px] font-black text-[#82CC00] mt-1 block">
+            <span className="text-[11px] font-black text-[#3F6212] mt-1 block">
               ★ 首發個人基準
             </span>
           </div>
@@ -202,7 +202,7 @@ export const ExercisePrChart: React.FC<ExercisePrChartProps> = ({
           </div>
 
           <div className="flex items-center gap-2 text-xs font-bold text-slate-600 bg-slate-50 px-4 py-2 rounded-xl mt-2">
-            <Sparkles className="w-4 h-4 text-[#82CC00]" />
+            <Sparkles className="w-4 h-4 text-[#3F6212]" />
             <span>已成功建立基準紀錄！再完成一次訓練即可展開成長折線趨勢！</span>
           </div>
         </div>
@@ -275,7 +275,7 @@ export const ExercisePrChart: React.FC<ExercisePrChartProps> = ({
           </span>
           <div className="flex items-baseline gap-1">
             <span className={`text-xl sm:text-2xl font-black ${
-              (stats?.totalGain || 0) >= 0 ? 'text-[#82CC00]' : 'text-red-500'
+              (stats?.totalGain || 0) >= 0 ? 'text-[#3F6212]' : 'text-red-500'
             }`}>
               {(stats?.totalGain || 0) >= 0 ? `+${stats?.totalGain}` : stats?.totalGain}
             </span>
@@ -295,7 +295,7 @@ export const ExercisePrChart: React.FC<ExercisePrChartProps> = ({
           </div>
           {activePoint && (
             <span className="text-xs font-black text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">
-              {activePoint.dateStr}: {activePoint.maxWeight} kg ({activePoint.bestReps} reps)
+              {activePoint.dateStr}: {activePoint.maxWeight} kg ({activePoint.bestReps} 次)
             </span>
           )}
         </div>

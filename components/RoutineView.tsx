@@ -439,19 +439,8 @@ export const RoutineView: React.FC<{
   };
 
   const handleEnterIntegratedMode = (template: RoutineTemplate) => {
-    const initialData: ExerciseEntry[] = template.exercises.map(te => ({
-      id: crypto.randomUUID(),
-      name: te.name,
-      muscleGroup: te.muscleGroup,
-      sets: Array.from({ length: te.defaultSets || 4 }).map((_, idx) => ({
-        id: crypto.randomUUID(),
-        weight: idx === 0 ? te.defaultWeight : 0,
-        reps: te.defaultReps,
-        completed: false
-      }))
-    }));
-    setSessionExercises(initialData);
-    setIntegratedRoutine(template);
+    setPreviewRoutine(null);
+    onStartRoutine(template);
   };
 
   const handleFinishIntegratedWorkout = (finalSession: WorkoutSession) => {
@@ -545,11 +534,14 @@ export const RoutineView: React.FC<{
           </button>
         )}
         
-        <div className="fixed bottom-[105px] left-0 right-0 z-50 flex flex-col gap-3 px-6 max-w-md mx-auto">
+        <div
+          className="fixed left-0 right-0 z-50 flex flex-col gap-3 px-5 max-w-md mx-auto"
+          style={{ bottom: 'calc(86px + env(safe-area-inset-bottom))' }}
+        >
           <button 
             onClick={() => handleEnterIntegratedMode(previewRoutine)} 
             style={{ backgroundColor: '#CCFF00', color: '#000000' }}
-            className="w-full font-black h-14 rounded-2xl uppercase tracking-tight text-base shadow-xl flex items-center justify-center gap-3 active:scale-95 transition-all border border-black/10"
+            className="w-full font-black min-h-[52px] rounded-2xl tracking-tight text-base shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all border border-black/10"
           >
             套用並開始訓練 <ChevronRight className="w-5 h-5 stroke-[3]" />
           </button>
@@ -734,7 +726,7 @@ export const RoutineView: React.FC<{
                                     <ChevronDown className="w-3 h-3 stroke-[3]" />
                                   </button>
                                 </div>
-                                <span className="text-[10px] font-black text-black uppercase shrink-0">rep</span>
+                                <span className="text-[11px] font-black text-black shrink-0">次</span>
                               </div>
 
                               <div className="col-span-2 flex justify-end">
@@ -878,11 +870,11 @@ export const RoutineView: React.FC<{
                   {dIdx + 1}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-[17px] sm:text-[18px] font-black text-black uppercase leading-tight truncate">
+                  <h3 className="text-[16px] sm:text-[17px] font-black text-black leading-snug line-clamp-2">
                     {routineDay.name}
                   </h3>
-                  <p className="text-[12px] font-bold text-stone-400 uppercase tracking-wider mt-0.5">
-                    {routineDay.subTitle || `Workout Day ${dIdx + 1}`}
+                  <p className="text-[12px] font-bold text-stone-500 mt-0.5 truncate">
+                    {routineDay.subTitle || `訓練日 ${dIdx + 1}`}
                   </p>
                 </div>
               </div>

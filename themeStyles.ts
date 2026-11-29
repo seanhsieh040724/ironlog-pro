@@ -7,9 +7,10 @@ export const lightTheme = {
   bg: '#FFFFFF',      // 純白底
   text: '#1D1D1F',    // 質感黑字
   card: '#F5F5F7',    // 淺灰卡片
-  accent: '#CCFF00',  // 霓虹綠點綴
+  accent: '#CCFF00',  // 霓虹綠按鈕/進度色
+  accentText: '#3F6212', // WCAG AA 可讀深萊姆綠（白底對比度 > 7:1）
   muted: '#6E6E73',   // 次要文字/圖示色
-  border: 'rgba(0, 0, 0, 0.05)' // 淺色邊框
+  border: 'rgba(0, 0, 0, 0.06)' // 淺色邊框
 };
 
 // 基礎容器樣式
@@ -33,14 +34,14 @@ export const CardStyle = {
 // 文字基礎樣式
 export const TextStyle = {
   color: lightTheme.text,
-  fontWeight: '900',
+  fontWeight: '800',
   textTransform: 'uppercase' as const
 };
 
-// 霓虹綠強調色文字樣式
+// 強調色文字樣式（高對比深綠）
 export const AccentTextStyle = {
-  color: '#CCFF00',
-  fontWeight: '900'
+  color: '#3F6212',
+  fontWeight: '800'
 };
 
 // 輸入框基礎樣式
