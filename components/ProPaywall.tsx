@@ -65,7 +65,7 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
     if (!isNativeAvailable) {
       setMessage({
         type: 'info',
-        text: '訂閱功能需透過 iOS App 內的 Apple App Store 進行結帳。請於 iPhone 上開啟 IronLog Pro App 完成訂閱。'
+        text: '訂閱功能需透過 iOS App 內的 Apple App Store 進行結帳。請於 iPhone 上開啟「耶巴蒂」App 完成訂閱。'
       });
       return;
     }
@@ -75,7 +75,7 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
     try {
       const res = await purchase(DEFAULT_PRO_PRODUCT_ID);
       if (res.success) {
-        setMessage({ type: 'success', text: '訂閱成功！IronLog Pro 已立即生效。' });
+        setMessage({ type: 'success', text: '訂閱成功！耶巴蒂 Pro 已立即生效。' });
       } else {
         if (!res.userCancelled) {
           setMessage({ type: 'error', text: res.error || '購買未能完成，請稍後再試。' });
@@ -102,7 +102,7 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
     try {
       const res = await restorePurchases();
       if (res.success) {
-        setMessage({ type: 'success', text: '已成功恢復您的 IronLog Pro 訂閱權益。' });
+        setMessage({ type: 'success', text: '已成功恢復您的耶巴蒂 Pro 訂閱權益。' });
       } else {
         setMessage({ type: 'error', text: res.error || '未查詢到先前的有效訂閱紀錄。' });
       }
@@ -116,19 +116,19 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
   const proPerks = [
     {
       title: '肌群容量分析與人體熱力圖',
-      desc: '完整 6 大核心肌群有效組數分佈與週／月趨勢分析'
+      desc: '完整 6 大肌群有效組數分佈與週／月趨勢分析'
     },
     {
-      title: 'IronLog 教練與課表一鍵套用',
-      desc: '支援港式／台式語氣，依目標生成課表直接開練（每日合理使用額度）'
+      title: 'AI 教練與課表一鍵套用',
+      desc: '支援港式／台式語氣，依目標生成課表直接套用開練（每日合理使用額度）'
     },
     {
       title: 'AI 飲食拍照辨識與專屬餐單',
       desc: '拍照快速估算熱量與三大營養素並生成個人飲食建議（每日合理使用額度）'
     },
     {
-      title: '無限自訂課表與 JSON 備份匯出',
-      desc: '不限課表數量，並可隨時匯出本機訓練與營養資料'
+      title: '無限自訂課表與營養比例自訂',
+      desc: '不限自訂課表數量，並可依目標自由調整巨量營養素配比'
     }
   ];
 
@@ -158,7 +158,7 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-slate-900 leading-tight">IronLog Pro</h3>
+                  <h3 className="text-lg font-black text-slate-900 leading-tight">耶巴蒂 Pro</h3>
                   <span className="text-[11px] font-semibold text-slate-500">進階訓練分析與 AI 輔助</span>
                 </div>
               </div>
@@ -180,10 +180,10 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900 leading-tight">
-                    {featureTitle} 為 IronLog Pro 功能
+                    {featureTitle} 為耶巴蒂 Pro 功能
                   </p>
                   <p className="text-[11px] font-medium text-slate-600 mt-0.5 leading-snug">
-                    {featureDescription || '升級 IronLog Pro 即可解鎖進階肌群分析與 AI 訓練飲食輔助。'}
+                    {featureDescription || '升級耶巴蒂 Pro 即可解鎖進階肌群分析與 AI 訓練飲食輔助。'}
                   </p>
                 </div>
               </div>
@@ -212,7 +212,7 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
               </div>
               <p className="text-[11px] font-medium text-slate-500">
                 {entitlement.isPro
-                  ? '目前狀態：IronLog Pro 會員（使用中）'
+                  ? '目前狀態：耶巴蒂 Pro（使用中）'
                   : '透過 Apple App Store 扣款，隨時可於 Apple ID 取消'}
               </p>
             </div>
@@ -247,7 +247,7 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
                   disabled
                   className="flex-1 py-3 bg-slate-200 text-slate-600 font-bold rounded-2xl text-sm cursor-default"
                 >
-                  已是 Pro 會員
+                  已是耶巴蒂 Pro
                 </button>
               ) : (
                 <button
@@ -259,7 +259,7 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
                   {isLoading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <span>立即訂閱 Pro</span>
+                    <span>立即訂閱耶巴蒂 Pro</span>
                   )}
                 </button>
               )}
@@ -313,7 +313,7 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
                       <ShieldCheck className="w-4 h-4 text-[#3F6212]" />
-                      <span>{legalDoc === 'terms' ? 'IronLog Pro 服務與訂閱條款' : 'IronLog 隱私權政策'}</span>
+                      <span>{legalDoc === 'terms' ? '耶巴蒂 Pro 服務與訂閱條款' : '耶巴蒂隱私權政策'}</span>
                     </div>
                     <button
                       type="button"
@@ -325,15 +325,15 @@ export const ProPaywall: React.FC<ProPaywallProps> = ({
                   </div>
                   {legalDoc === 'terms' ? (
                     <div className="text-[11px] text-slate-600 leading-relaxed space-y-1.5">
-                      <p>1. IronLog Pro 為月費自動續訂方案，由 Apple App Store 處理扣款、續訂與退款申請。</p>
+                      <p>1. 耶巴蒂 Pro 為月費自動續訂方案，由 Apple App Store 處理扣款、續訂與退款申請。</p>
                       <p>2. 為確保服務穩定，AI 教練對話與 AI 飲食分析均設有每日合理使用額度保護。</p>
                       <p>3. App 內所有訓練課表、熱量計算與 AI 回覆僅供健身參考，不構成醫療診斷或治療建議。</p>
                     </div>
                   ) : (
                     <div className="text-[11px] text-slate-600 leading-relaxed space-y-1.5">
-                      <p>1. 您的訓練紀錄、體重數據與飲食日誌預設儲存於本機裝置，目前不建立雲端帳號，也不會主動上傳您的個人歷史紀錄。</p>
-                      <p>2. 僅在您主動使用 IronLog 教練、AI 拍照辨識或 AI 飲食建議時，才會將該次問題、身體目標或照片加密傳送至 AI 服務產生即時回覆。</p>
-                      <p>3. 您隨時可於「我的」頁面匯出 JSON 備份，或一鍵清除所有本機資料。</p>
+                      <p>1. 您的訓練紀錄、體重數據與飲食日誌預設儲存於本機裝置，不需登入雲端帳號，也不會主動上傳您的個人歷史紀錄。</p>
+                      <p>2. 僅在您主動使用 AI 教練、AI 拍照辨識或 AI 飲食建議時，才會將該次問題、身體目標或照片加密傳送至 AI 服務產生即時回覆。</p>
+                      <p>3. 您隨時可於「設定」頁面免費匯出與還原完整 JSON 備份檔，或一鍵清除所有本機資料。</p>
                     </div>
                   )}
                 </motion.div>

@@ -30,6 +30,8 @@ export interface AppContextType {
   setCustomRoutines: React.Dispatch<React.SetStateAction<RoutineTemplate[]>>;
   triggerRestTimer: (seconds?: number) => void;
   navigateTab?: (tab: AppTab) => void;
+  startRoutineWorkout: (template: RoutineTemplate) => void;
+  showToast: (message: string, type?: 'success' | 'info' | 'error') => void;
 }
 
 export const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -53,6 +55,16 @@ const App: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
 
   const [restTimer, setRestTimer] = useState({ active: false, seconds: 90 });
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((message: string, type: 'success' | 'info' | 'error' = 'info') => {
+    setToast({ message, type });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 2600);
+  }, []);
 
   const mainRef = useRef<HTMLElement | null>(null);
 
@@ -97,19 +109,21 @@ const App: React.FC = () => {
     };
   }, [activeTab, resetScrollToTop]);
 
-  const handleTabClick = (tab: AppTab) => {
-    if (tab === activeTab) {
-      // 再次點選已選中的導覽項目：平滑捲動回頂端
-      resetWorkoutScrollPosition();
-      resetScrollToTop(true);
-    } else {
+  const handleTabClick = useCallback((tab: AppTab) => {
+    setActiveTab(prev => {
+      if (tab === prev) {
+        // 再次點選已選中的導覽項目：平滑捲動回頂端
+        resetWorkoutScrollPosition();
+        resetScrollToTop(true);
+        return prev;
+      }
       // 切換至新分頁：立即重設捲動至頂端並退出詳情狀態
       setIsExerciseDetailOpen(false);
       resetWorkoutScrollPosition();
       resetScrollToTop(false);
-      setActiveTab(tab);
-    }
-  };
+      return tab;
+    });
+  }, [resetScrollToTop]);
 
   useEffect(() => {
     // 模擬載入與過場動畫時間
@@ -243,6 +257,34 @@ const App: React.FC = () => {
     });
   }, []);
 
+  const startRoutineWorkout = useCallback((template: RoutineTemplate) => {
+    const now = Date.now();
+    const newSess: WorkoutSession = {
+      id: crypto.randomUUID(),
+      startTime: now,
+      isActive: true,
+      timerStartedAt: now,
+      timerAccumulatedMs: 0,
+      timerStatus: 'running',
+      title: template.name,
+      exercises: template.exercises.map(te => ({
+        id: crypto.randomUUID(),
+        name: te.name,
+        muscleGroup: te.muscleGroup,
+        sets: Array.from({ length: te.defaultSets || 4 }).map((_, idx) => ({
+          id: crypto.randomUUID(),
+          weight: idx === 0 ? te.defaultWeight : 0,
+          reps: te.defaultReps || 10,
+          completed: false
+        }))
+      }))
+    };
+    setIsExerciseDetailOpen(false);
+    setCurrentSession(newSess);
+    setActiveTab('workout');
+    showToast(`已套用「${template.name}」並開始訓練`, 'success');
+  }, [showToast]);
+
   const { unlockedList } = useMemo(() => evaluateAllAchievements(history), [history]);
   const userLevel = useMemo(() => calculateUserLevel(history, unlockedList), [history, unlockedList]);
 
@@ -252,8 +294,10 @@ const App: React.FC = () => {
     goal, setGoal, 
     customRoutines, setCustomRoutines,
     triggerRestTimer,
-    navigateTab: handleTabClick
-  }), [history, bodyMetrics, goal, customRoutines, handleTabClick]);
+    navigateTab: handleTabClick,
+    startRoutineWorkout,
+    showToast
+  }), [history, bodyMetrics, goal, customRoutines, handleTabClick, startRoutineWorkout, showToast]);
 
   const handleSaveWorkout = (): boolean => {
     if (!currentSession) return false;
@@ -263,7 +307,6 @@ const App: React.FC = () => {
     );
 
     if (completedExercises.length === 0) {
-      alert('請至少勾選一個完成的組數再儲存訓練紀錄。');
       return false;
     }
 
@@ -331,7 +374,7 @@ const App: React.FC = () => {
       }))
     };
     setCustomRoutines(prev => [newRoutine, ...prev]);
-    alert('已成功將此訓練紀錄存為自訂課表！');
+    showToast('已成功將此訓練紀錄存為自訂課表！', 'success');
     setActiveTab('routines');
   };
 
@@ -514,31 +557,7 @@ const App: React.FC = () => {
                     </div>
                   )}
                   {activeTab === 'routines' && <RoutineView 
-                    onStartRoutine={(template) => {
-                      const now = Date.now();
-                      const newSess: WorkoutSession = {
-                        id: crypto.randomUUID(),
-                        startTime: now,
-                        isActive: true,
-                        timerStartedAt: now,
-                        timerAccumulatedMs: 0,
-                        timerStatus: 'running',
-                        title: template.name,
-                        exercises: template.exercises.map(te => ({
-                          id: crypto.randomUUID(),
-                          name: te.name,
-                          muscleGroup: te.muscleGroup,
-                          sets: Array.from({ length: te.defaultSets || 4 }).map((_, idx) => ({
-                            id: crypto.randomUUID(),
-                            weight: idx === 0 ? te.defaultWeight : 0, 
-                            reps: te.defaultReps,
-                            completed: false
-                          }))
-                        }))
-                      };
-                      setCurrentSession(newSess);
-                      setActiveTab('workout');
-                    }}
+                    onStartRoutine={startRoutineWorkout}
                     onWorkoutSaved={() => {
                       setSelectedDate(new Date());
                       setActiveTab('history');
@@ -552,10 +571,14 @@ const App: React.FC = () => {
               </AnimatePresence>
             </main>
 
-            {/* 底部導覽列：符合 Apple HIG 建議上限（5 個分頁） */}
+            {/* 底部導覽列：符合 Apple HIG 建議上限（5 個分頁），底部保留充足留白 */}
             <nav 
-              style={{ backgroundColor: 'rgba(255, 255, 255, 0.96)', backdropFilter: 'blur(20px)' }} 
-              className="fixed bottom-0 left-0 right-0 max-w-md mx-auto border-t border-black/8 safe-bottom z-50 px-2 py-2 grid grid-cols-5 items-center shadow-[0_-6px_24px_rgba(0,0,0,0.05)] select-none touch-none"
+              style={{
+                backgroundColor: 'rgba(255, 255, 255, 0.96)',
+                backdropFilter: 'blur(20px)',
+                paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)'
+              }} 
+              className="fixed bottom-0 left-0 right-0 max-w-md mx-auto border-t border-black/8 z-50 px-2 pt-2.5 grid grid-cols-5 items-center shadow-[0_-6px_24px_rgba(0,0,0,0.05)] select-none touch-none"
             >
               <TabButton active={activeTab === 'routines'} onClick={() => handleTabClick('routines')} icon={<LayoutGrid />} label="課表" />
               <TabButton active={activeTab === 'history'} onClick={() => handleTabClick('history')} icon={<History />} label="歷史" />
@@ -563,6 +586,28 @@ const App: React.FC = () => {
               <TabButton active={activeTab === 'diet'} onClick={() => handleTabClick('diet')} icon={<Apple />} label="飲食" />
               <TabButton active={activeTab === 'coach'} onClick={() => handleTabClick('coach')} icon={<Bot />} label="教練" />
             </nav>
+
+            {/* 全域輕提示 Toast */}
+            <AnimatePresence>
+              {toast && (
+                <motion.div
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 16 }}
+                  style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 92px)' }}
+                  className="fixed left-1/2 -translate-x-1/2 z-[1500] max-w-[90vw] pointer-events-none"
+                >
+                  <div className={`px-4 py-2.5 rounded-full text-xs font-bold shadow-xl whitespace-nowrap flex items-center gap-2 border ${
+                    toast.type === 'error'
+                      ? 'bg-rose-600 text-white border-rose-500'
+                      : 'bg-black text-white border-white/10'
+                  }`}>
+                    {toast.type === 'success' && <span className="w-2 h-2 rounded-full bg-[#CCFF00] shrink-0" />}
+                    <span>{toast.message}</span>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <RestTimer 
               active={restTimer.active} 
@@ -599,12 +644,12 @@ const TabButton = ({ active, onClick, icon, label }: any) => (
   <button
     type="button"
     onClick={onClick}
-    className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] transition-all cursor-pointer ${active ? 'text-black' : 'text-black/55 hover:text-black'}`}
+    className={`flex flex-col items-center justify-center gap-1 min-h-[48px] transition-all cursor-pointer ${active ? 'text-black' : 'text-black/55 hover:text-black'}`}
   >
     <div className={`px-3 py-1 rounded-xl transition-all ${active ? 'bg-[#CCFF00] text-black shadow-2xs' : 'text-stone-500'}`}>
       {React.cloneElement(icon, { className: `w-5 h-5 ${active ? 'stroke-[2.5]' : 'stroke-2'}` })}
     </div>
-    <span className={`text-[10px] tracking-tight leading-tight whitespace-nowrap transition-all ${active ? 'text-black font-black' : 'text-black/60 font-bold'}`}>
+    <span className={`text-[11px] tracking-tight leading-tight whitespace-nowrap pb-0.5 transition-all ${active ? 'text-black font-black' : 'text-black/60 font-bold'}`}>
       {label}
     </span>
   </button>

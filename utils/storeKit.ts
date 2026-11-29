@@ -18,8 +18,8 @@ export const DEFAULT_PRO_PRODUCT_ID = 'com.ironlog.pro.monthly';
 export const DEFAULT_PRODUCTS: StoreKitProduct[] = [
   {
     id: DEFAULT_PRO_PRODUCT_ID,
-    displayName: 'IronLog Pro（月費方案）',
-    description: '解鎖肌群容量分析與熱力圖、IronLog 教練與課表一鍵套用、AI 飲食拍照辨識與無限自訂課表',
+    displayName: '耶巴蒂 Pro（月費方案）',
+    description: '解鎖肌群容量分析與熱力圖、AI 教練與課表一鍵套用、AI 飲食拍照辨識與無限自訂課表',
     displayPrice: 'NT$ 100',
     price: 100,
     currencyCode: 'TWD',

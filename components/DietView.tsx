@@ -211,7 +211,7 @@ export const DietView: React.FC = () => {
     return set;
   }, [foodLogs.length, selectedDateKey]);
 
-  // 重新計算表單狀態
+  // 重新計算表單狀態（預設依體重與體態目標自動科學計算，避免不合理的 35/25/40）
   const [recalcForm, setRecalcForm] = useState({
     weight: latest.weight || 75,
     targetWeight: globalGoal.targetWeight || latest.weight || 75,
@@ -220,10 +220,31 @@ export const DietView: React.FC = () => {
     gender: latest.gender || 'male',
     goalType: globalGoal.type || 'maintain',
     activityLevel: globalGoal.activityLevel || 1.55,
-    proteinRatio: globalGoal.proteinRatio || 35,
-    carbRatio: globalGoal.carbRatio || 25,
-    fatRatio: globalGoal.fatRatio || 40
+    useAutoMacros: !(globalGoal.proteinRatio && globalGoal.carbRatio && globalGoal.fatRatio),
+    proteinRatio: globalGoal.proteinRatio || 30,
+    carbRatio: globalGoal.carbRatio || 45,
+    fatRatio: globalGoal.fatRatio || 25
   });
+
+  const openRecalcModal = () => {
+    const hasCustomRatios = Boolean(
+      globalGoal.proteinRatio && globalGoal.carbRatio && globalGoal.fatRatio
+    );
+    setRecalcForm({
+      weight: latest.weight || 75,
+      targetWeight: globalGoal.targetWeight || latest.weight || 75,
+      height: latest.height || 178,
+      age: latest.age || 26,
+      gender: latest.gender || 'male',
+      goalType: globalGoal.type || 'maintain',
+      activityLevel: globalGoal.activityLevel || 1.55,
+      useAutoMacros: !hasCustomRatios,
+      proteinRatio: globalGoal.proteinRatio || 30,
+      carbRatio: globalGoal.carbRatio || 45,
+      fatRatio: globalGoal.fatRatio || 25
+    });
+    setShowRecalcModal(true);
+  };
 
   // 手動新增食物表單
   const [foodForm, setFoodForm] = useState({
@@ -246,7 +267,7 @@ export const DietView: React.FC = () => {
   const entitlement = useEntitlement();
   const [showPaywall, setShowPaywall] = useState(false);
   const [paywallFeature, setPaywallFeature] = useState<{ title: string; desc: string }>({
-    title: 'IronLog Pro',
+    title: '耶巴蒂 Pro',
     desc: ''
   });
 
@@ -368,14 +389,15 @@ export const DietView: React.FC = () => {
 
   // 處理重新計算儲存
   const handleSaveRecalculation = () => {
+    const shouldUseCustom = entitlement.isPro && !recalcForm.useAutoMacros;
     const updatedGoal: UserGoal = {
       ...globalGoal,
       type: recalcForm.goalType as any,
       targetWeight: Number(recalcForm.targetWeight) || Number(recalcForm.weight) || 75,
       activityLevel: recalcForm.activityLevel as any,
-      proteinRatio: entitlement.isPro ? recalcForm.proteinRatio : (globalGoal.proteinRatio || 35),
-      carbRatio: entitlement.isPro ? recalcForm.carbRatio : (globalGoal.carbRatio || 25),
-      fatRatio: entitlement.isPro ? recalcForm.fatRatio : (globalGoal.fatRatio || 40)
+      proteinRatio: shouldUseCustom ? recalcForm.proteinRatio : undefined,
+      carbRatio: shouldUseCustom ? recalcForm.carbRatio : undefined,
+      fatRatio: shouldUseCustom ? recalcForm.fatRatio : undefined
     };
     setGlobalGoal(updatedGoal);
     localStorage.setItem('ironlog_v3_goal', JSON.stringify(updatedGoal));
@@ -449,7 +471,7 @@ export const DietView: React.FC = () => {
 
   // 分享/匯出今日營養攝取
   const handleShareMacros = () => {
-    const summaryText = `【IronLog 今日營養攝取】\n` +
+    const summaryText = `【耶巴蒂 今日營養攝取】\n` +
       `🔥 每日目標熱量：${targetCalories} kcal\n` +
       `🍽️ 已攝取：${consumed.calories} kcal (${Math.round((consumed.calories / targetCalories) * 100)}%)\n` +
       `⚡ 運動消耗：+${totalBurnedCalories} kcal\n` +
@@ -470,7 +492,7 @@ export const DietView: React.FC = () => {
     if (!entitlement.isPro) {
       setPaywallFeature({
         title: 'AI 專屬增肌減脂餐單',
-        desc: '升級 IronLog Pro 即可享有 AI 根據個人 TDEE 與目標量身規劃每日專屬飲食課表。'
+        desc: '升級耶巴蒂 Pro 即可由 AI 依個人 TDEE 與目標量身規劃每日專屬餐單。'
       });
       setShowPaywall(true);
       return;
@@ -554,7 +576,7 @@ export const DietView: React.FC = () => {
     if (!entitlement.isPro) {
       setPaywallFeature({
         title: 'AI 食物拍照分析',
-        desc: '升級 IronLog Pro 即可享有無限次 AI 拍照辨識食物卡路里與三大營養素。'
+        desc: '升級耶巴蒂 Pro 即可無限次拍照辨識食物熱量與三大營養素。'
       });
       setShowPaywall(true);
       return;
@@ -635,13 +657,13 @@ export const DietView: React.FC = () => {
   const handleSelectMacroRatio = (protein: number, carbs: number, fat: number) => {
     if (!entitlement.isPro) {
       setPaywallFeature({
-        title: 'TDEE 營養比例自訂',
-        desc: '升級 IronLog Pro 即可自由調整高蛋白、低碳水或運動員專屬巨量營養素比例。'
+        title: '營養比例自訂',
+        desc: '升級耶巴蒂 Pro 即可切換增肌高碳、均衡訓練或減脂高蛋白等自訂巨量營養素比例。'
       });
       setShowPaywall(true);
       return;
     }
-    setRecalcForm({ ...recalcForm, proteinRatio: protein, carbRatio: carbs, fatRatio: fat });
+    setRecalcForm({ ...recalcForm, useAutoMacros: false, proteinRatio: protein, carbRatio: carbs, fatRatio: fat });
   };
 
   // 超市常見健身餐品範本清單
@@ -929,13 +951,7 @@ export const DietView: React.FC = () => {
                   </button>
 
                   <button
-                    onClick={() => {
-                      if (context?.openNutritionModal) {
-                        context.openNutritionModal();
-                      } else {
-                        setShowRecalcModal(true);
-                      }
-                    }}
+                    onClick={openRecalcModal}
                     className="bg-slate-100 hover:bg-[#CCFF00]/30 text-slate-800 hover:text-black px-3.5 py-2 rounded-full text-xs font-black transition-all active:scale-95 shadow-2xs"
                   >
                     調整目標
@@ -1619,55 +1635,78 @@ export const DietView: React.FC = () => {
 
                 {/* 三大營養素比例 */}
                 <div>
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-[11px] text-slate-500 font-bold">
-                      三大營養素比例 (蛋白 {recalcForm.proteinRatio}% · 碳水 {recalcForm.carbRatio}% · 脂肪 {recalcForm.fatRatio}%)
+                      營養素配比模式
                     </label>
                     {!entitlement.isPro && (
                       <span className="text-[10px] font-black text-black bg-[#CCFF00] px-2 py-0.5 rounded-full flex items-center gap-1 border border-black/10">
-                        <Lock className="w-2.5 h-2.5 stroke-[2.5]" /> Pro
+                        <Lock className="w-2.5 h-2.5 stroke-[2.5]" /> 自訂比例需 Pro
                       </span>
                     )}
                   </div>
+
+                  {/* 推薦預設：依體重與增肌／減脂目標自動科學配比（免費開放） */}
+                  <button
+                    type="button"
+                    onClick={() => setRecalcForm({ ...recalcForm, useAutoMacros: true })}
+                    className={`w-full mb-2 py-2 px-3 rounded-xl border text-left transition-all flex items-center justify-between ${
+                      recalcForm.useAutoMacros
+                        ? 'bg-black text-white border-black'
+                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <div>
+                      <span className="text-[11px] font-black block">自動科學配比（推薦）</span>
+                      <span className={`text-[10px] font-medium ${recalcForm.useAutoMacros ? 'text-white/75' : 'text-slate-400'}`}>
+                        依體重與目標自動計算蛋白克數，增肌保留充足碳水
+                      </span>
+                    </div>
+                    {recalcForm.useAutoMacros && <Check className="w-4 h-4 text-[#CCFF00] shrink-0" />}
+                  </button>
+
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      onClick={() => handleSelectMacroRatio(35, 25, 40)}
-                      className={`py-1.5 rounded-xl border text-[10px] font-bold transition-all relative ${
-                        recalcForm.proteinRatio === 35 && recalcForm.carbRatio === 25
+                      onClick={() => handleSelectMacroRatio(25, 50, 25)}
+                      className={`py-2 px-1 rounded-xl border text-[10px] font-bold transition-all relative ${
+                        !recalcForm.useAutoMacros && recalcForm.proteinRatio === 25 && recalcForm.carbRatio === 50
                           ? 'bg-black text-white border-black'
                           : 'bg-slate-50 text-slate-700 border-slate-200'
                       }`}
                     >
-                      高蛋白低碳 35/25/40
-                      {!entitlement.isPro && !(recalcForm.proteinRatio === 35 && recalcForm.carbRatio === 25) && (
-                        <Lock className="w-2.5 h-2.5 absolute top-1 right-1 text-slate-400" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectMacroRatio(30, 45, 25)}
-                      className={`py-1.5 rounded-xl border text-[10px] font-bold transition-all relative ${
-                        recalcForm.proteinRatio === 30 && recalcForm.carbRatio === 45
-                          ? 'bg-black text-white border-black'
-                          : 'bg-slate-50 text-slate-700 border-slate-200'
-                      }`}
-                    >
-                      均衡增肌 30/45/25
+                      增肌高碳
+                      <span className="block text-[9px] opacity-80 mt-0.5">25 / 50 / 25</span>
                       {!entitlement.isPro && (
                         <Lock className="w-2.5 h-2.5 absolute top-1 right-1 text-slate-400" />
                       )}
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleSelectMacroRatio(40, 35, 25)}
-                      className={`py-1.5 rounded-xl border text-[10px] font-bold transition-all relative ${
-                        recalcForm.proteinRatio === 40
+                      onClick={() => handleSelectMacroRatio(30, 45, 25)}
+                      className={`py-2 px-1 rounded-xl border text-[10px] font-bold transition-all relative ${
+                        !recalcForm.useAutoMacros && recalcForm.proteinRatio === 30 && recalcForm.carbRatio === 45
                           ? 'bg-black text-white border-black'
                           : 'bg-slate-50 text-slate-700 border-slate-200'
                       }`}
                     >
-                      運動員 40/35/25
+                      均衡訓練
+                      <span className="block text-[9px] opacity-80 mt-0.5">30 / 45 / 25</span>
+                      {!entitlement.isPro && (
+                        <Lock className="w-2.5 h-2.5 absolute top-1 right-1 text-slate-400" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectMacroRatio(35, 40, 25)}
+                      className={`py-2 px-1 rounded-xl border text-[10px] font-bold transition-all relative ${
+                        !recalcForm.useAutoMacros && recalcForm.proteinRatio === 35 && recalcForm.carbRatio === 40
+                          ? 'bg-black text-white border-black'
+                          : 'bg-slate-50 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      減脂高蛋白
+                      <span className="block text-[9px] opacity-80 mt-0.5">35 / 40 / 25</span>
                       {!entitlement.isPro && (
                         <Lock className="w-2.5 h-2.5 absolute top-1 right-1 text-slate-400" />
                       )}
@@ -1675,20 +1714,59 @@ export const DietView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 即時試算結果預覽卡 */}
-                <div className="bg-[#CCFF00]/15 p-3 rounded-2xl border border-[#82CC00]/30 text-center">
-                  <span className="text-[10px] font-bold text-slate-600 block">依據設定即時試算每日目標熱量</span>
-                  <span className="text-xl font-black text-slate-900 mt-0.5 block">
-                    {calculateSuggestedCalories(
-                      Number(recalcForm.weight) || 75,
-                      Number(recalcForm.height) || 178,
-                      Number(recalcForm.age) || 26,
-                      recalcForm.gender as any,
-                      recalcForm.goalType as any,
-                      recalcForm.activityLevel || 1.55
-                    )} <span className="text-xs font-bold text-slate-600">kcal / 日</span>
-                  </span>
-                </div>
+                {/* 即時試算結果預覽卡（熱量、克數與百分比 100% 同步一致） */}
+                {(() => {
+                  const previewCal = calculateSuggestedCalories(
+                    Number(recalcForm.weight) || 75,
+                    Number(recalcForm.height) || 178,
+                    Number(recalcForm.age) || 26,
+                    recalcForm.gender as any,
+                    recalcForm.goalType as any,
+                    recalcForm.activityLevel || 1.55
+                  );
+                  const previewMacros = calculateMacros(
+                    previewCal,
+                    Number(recalcForm.weight) || 75,
+                    recalcForm.goalType as any,
+                    recalcForm.useAutoMacros
+                      ? undefined
+                      : {
+                          protein: recalcForm.proteinRatio,
+                          carbs: recalcForm.carbRatio,
+                          fats: recalcForm.fatRatio
+                        }
+                  );
+                  const previewPct = calculateMacroPercentages(
+                    previewMacros.protein,
+                    previewMacros.carbs,
+                    previewMacros.fats
+                  );
+                  return (
+                    <div className="bg-[#CCFF00]/15 p-3.5 rounded-2xl border border-[#82CC00]/30 space-y-2 text-center">
+                      <span className="text-[10px] font-bold text-slate-600 block">即時試算每日目標</span>
+                      <span className="text-xl font-black text-slate-900 block tabular-nums">
+                        {previewCal} <span className="text-xs font-bold text-slate-600">kcal / 日</span>
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-black/8 text-[10px]">
+                        <div className="bg-white/80 rounded-xl py-1.5 px-1">
+                          <span className="text-slate-500 block font-bold">蛋白質</span>
+                          <span className="text-slate-900 font-black tabular-nums">{previewMacros.protein}g</span>
+                          <span className="text-slate-500 block tabular-nums">{previewPct.protein}%</span>
+                        </div>
+                        <div className="bg-white/80 rounded-xl py-1.5 px-1">
+                          <span className="text-slate-500 block font-bold">碳水</span>
+                          <span className="text-slate-900 font-black tabular-nums">{previewMacros.carbs}g</span>
+                          <span className="text-slate-500 block tabular-nums">{previewPct.carbs}%</span>
+                        </div>
+                        <div className="bg-white/80 rounded-xl py-1.5 px-1">
+                          <span className="text-slate-500 block font-bold">脂肪</span>
+                          <span className="text-slate-900 font-black tabular-nums">{previewMacros.fats}g</span>
+                          <span className="text-slate-500 block tabular-nums">{previewPct.fats}%</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="flex gap-2 pt-2">

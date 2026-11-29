@@ -168,18 +168,23 @@ export const calculateMacros = (
     return { protein: pGrams, carbs: cGrams, fats: fGrams };
   }
 
-  // 預設公式：蛋白質 = 體重 × 2g（健身建議 1.8~2.2g/kg），脂肪 = 25%（減脂 20%），其餘為碳水
+  // 預設科學公式（參考 ISSN / ACSM 運動營養指引）：
+  // - 蛋白質依體重與目標計算：減脂期 2.2 g/kg（保護肌肉量）、增肌與維持期 1.8 g/kg（落在 1.6–2.2 g/kg 實證區間）
+  // - 脂肪佔總熱量：減脂期 22%、增肌與維持期 25%（不低於 0.6 g/kg 以維持荷爾蒙健康）
+  // - 碳水化合物承接剩餘熱量（增肌期自然約 50%–55%，確保阻力訓練肝醣與恢復）
   const safeWeight = weight > 0 ? weight : 70;
-  const pGrams = Math.round(safeWeight * 2);
+  const proteinPerKg = goal === 'cut' ? 2.2 : 1.8;
+  const pGrams = Math.round(safeWeight * proteinPerKg);
   const pCal = pGrams * 4;
-  
-  const fPercent = goal === 'cut' ? 0.20 : 0.25;
-  const fCal = calories * fPercent;
-  const fGrams = Math.round(fCal / 9);
-  
-  const cCal = calories - pCal - fCal;
-  const cGrams = Math.max(0, Math.round(cCal / 4));
-  
+
+  const fPercent = goal === 'cut' ? 0.22 : 0.25;
+  const minFatGrams = Math.round(safeWeight * 0.6);
+  const fGrams = Math.max(minFatGrams, Math.round((calories * fPercent) / 9));
+  const fCal = fGrams * 9;
+
+  const cCal = Math.max(0, calories - pCal - fCal);
+  const cGrams = Math.round(cCal / 4);
+
   return {
     protein: pGrams,
     carbs: cGrams,

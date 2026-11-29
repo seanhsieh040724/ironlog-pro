@@ -91,7 +91,7 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
       weekday: 'long'
     });
 
-    let text = `🏋️‍♂️ 【IronLog Pro 訓練紀錄】 ${displayTitle}\n`;
+    let text = `🏋️‍♂️ 【耶巴蒂 訓練紀錄】 ${displayTitle}\n`;
     text += `📅 日期：${dateStr}\n`;
     text += `⏱️ 訓練時間：${stats.totalMinutes} 分鐘\n`;
     text += `💪 總訓練量：${stats.totalVolume.toLocaleString()} kg | 完成組數：${stats.totalSets} 組\n\n`;

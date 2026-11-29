@@ -62,6 +62,7 @@ export interface UserGoal {
   type: 'bulk' | 'cut' | 'maintain';
   targetWeight: number;
   startWeight: number;
+  targetWeeks?: number;
   activityLevel: 1.2 | 1.375 | 1.55 | 1.725 | 1.9;
   proteinRatio?: number;
   carbRatio?: number;

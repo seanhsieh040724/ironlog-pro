@@ -40,6 +40,7 @@ const IntegratedWorkoutView: React.FC<IntegratedWorkoutViewProps> = ({
   const [timerAccumulatedMs, setTimerAccumulatedMs] = useState<number>(0);
   const [timerStatus, setTimerStatus] = useState<'idle' | 'running' | 'paused'>('idle');
   const [elapsedTime, setElapsedTime] = useState<string>("00:00");
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   useEffect(() => {
     let intervalId: number | undefined;
@@ -137,7 +138,7 @@ const IntegratedWorkoutView: React.FC<IntegratedWorkoutViewProps> = ({
       ex.sets.some(set => set.completed)
     );
     if (completedExercises.length === 0) {
-      alert('請至少勾選一個完成的組數再儲存。');
+      context?.showToast('請至少勾選 1 組完成動作再儲存訓練紀錄', 'info');
       return;
     }
     const finalDuration = timerAccumulatedMs + (timerStartedAt && timerStatus === 'running' ? Date.now() - timerStartedAt : 0);
@@ -159,7 +160,7 @@ const IntegratedWorkoutView: React.FC<IntegratedWorkoutViewProps> = ({
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-8 pb-48">
       <div className="flex items-center gap-4 px-1 sticky top-0 z-[60] bg-white/95 backdrop-blur-xl py-4 border-b border-black/5">
         <button 
-          onClick={() => { if(timerStatus === 'running' && !confirm('訓練正在計時中，確定要離開嗎？')) return; onClose(); }} 
+          onClick={() => { if (timerStatus === 'running') { setShowLeaveConfirm(true); return; } onClose(); }} 
           style={{ backgroundColor: '#CCFF00' }} 
           className="w-11 h-11 rounded-2xl flex items-center justify-center text-black active:scale-90 transition-all shadow-sm border border-black/10"
         >
@@ -359,6 +360,50 @@ const IntegratedWorkoutView: React.FC<IntegratedWorkoutViewProps> = ({
            <Save className="w-5 h-5 stroke-[2.5]" style={{ color: '#CCFF00' }} /> 儲存訓練紀錄
          </button>
       </div>
+
+      <AnimatePresence>
+        {showLeaveConfirm && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowLeaveConfirm(false)}
+            className="fixed inset-0 bg-black/55 z-[1100] flex items-center justify-center p-5 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ scale: 0.94, y: 12 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.94, y: 12 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-[28px] p-6 max-w-xs w-full shadow-2xl space-y-4 text-center"
+            >
+              <h3 className="text-base font-black text-slate-900">離開進行中的課表訓練？</h3>
+              <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                訓練計時器正在運行，離開將不會儲存目前尚未送出的組數。
+              </p>
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowLeaveConfirm(false)}
+                  className="flex-1 h-11 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
+                >
+                  繼續訓練
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLeaveConfirm(false);
+                    onClose();
+                  }}
+                  className="flex-1 h-11 rounded-xl bg-rose-600 text-white font-black text-xs cursor-pointer"
+                >
+                  確認離開
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };
@@ -376,6 +421,7 @@ export const RoutineView: React.FC<{
   
   const [isCreating, setIsCreating] = useState(false);
   const [isAddingExercise, setIsAddingExercise] = useState(false);
+  const [confirmDeleteRoutineId, setConfirmDeleteRoutineId] = useState<string | null>(null);
   const [newRoutineName, setNewRoutineName] = useState('');
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
@@ -436,10 +482,15 @@ export const RoutineView: React.FC<{
   };
 
   const deleteRoutine = (id: string) => {
-    if (confirm('確定要永久刪除此自訂課表嗎？')) {
-      setCustomRoutines(prev => prev.filter(r => r.id !== id));
-      setPreviewRoutine(null);
-    }
+    setConfirmDeleteRoutineId(id);
+  };
+
+  const confirmDeleteRoutine = () => {
+    if (!confirmDeleteRoutineId) return;
+    setCustomRoutines(prev => prev.filter(r => r.id !== confirmDeleteRoutineId));
+    setConfirmDeleteRoutineId(null);
+    setPreviewRoutine(null);
+    context?.showToast('已刪除自訂課表', 'info');
   };
 
   const renameRoutine = () => {
@@ -834,6 +885,48 @@ export const RoutineView: React.FC<{
             </div>
           )}
         </AnimatePresence>
+
+        <AnimatePresence>
+          {confirmDeleteRoutineId && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setConfirmDeleteRoutineId(null)}
+              className="fixed inset-0 bg-black/55 z-[1100] flex items-center justify-center p-5 backdrop-blur-sm"
+            >
+              <motion.div
+                initial={{ scale: 0.94, y: 12 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.94, y: 12 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-[28px] p-6 max-w-xs w-full shadow-2xl space-y-4 text-center"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                  <Trash2 className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-black text-slate-900">刪除這個自訂課表？</h3>
+                <p className="text-xs text-slate-500 font-medium">刪除後無法復原，但不會影響過去已儲存的訓練歷史。</p>
+                <div className="flex gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteRoutineId(null)}
+                    className="flex-1 h-11 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={confirmDeleteRoutine}
+                    className="flex-1 h-11 rounded-xl bg-rose-600 text-white font-black text-xs cursor-pointer"
+                  >
+                    確認刪除
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </motion.div>
     );
   }
@@ -950,11 +1043,11 @@ export const RoutineView: React.FC<{
                   {dIdx + 1}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-[17px] sm:text-[18px] font-black text-black uppercase leading-tight truncate">
+                  <h3 className="text-[16px] sm:text-[17px] font-black text-black leading-snug">
                     {routineDay.name}
                   </h3>
-                  <p className="text-[12px] font-bold text-stone-400 uppercase tracking-wider mt-0.5">
-                    {routineDay.subTitle || `Workout Day ${dIdx + 1}`}
+                  <p className="text-[12px] font-bold text-stone-500 mt-0.5 leading-snug">
+                    {routineDay.subTitle || `第 ${dIdx + 1} 天訓練`}
                   </p>
                 </div>
               </div>
@@ -1091,7 +1184,7 @@ export const RoutineView: React.FC<{
         isOpen={showPaywall}
         onClose={() => setShowPaywall(false)}
         featureTitle="自訂課表數量上限"
-        featureDescription="免費版最多可建立 2 組自訂課表。升級 IronLog Pro 即可享有無限組專屬課表規劃！"
+        featureDescription="免費版最多可建立 2 組自訂課表。升級耶巴蒂 Pro 即可建立無限組專屬課表。"
       />
     </div>
   );

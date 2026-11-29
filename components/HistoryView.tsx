@@ -1,10 +1,10 @@
 import React, { useState, useMemo, useCallback, useEffect, useContext } from 'react';
 import { WorkoutSession, MuscleGroup, ExerciseEntry, SetEntry } from '../types';
-import { getMuscleGroupDisplay, getMuscleGroup } from '../utils/fitnessMath';
+import { getMuscleGroupDisplay, getMuscleGroup, CORE_MUSCLE_GROUPS, CoreMuscleGroup, normalizeMuscleGroupToCore } from '../utils/fitnessMath';
 import { Activity, BarChart3, Trash2, CalendarDays, Timer, Save, Check, ChevronLeft, ChevronRight, Clock, ArrowLeft, X, Loader2, Dumbbell, Lock, Sparkles, Trophy } from 'lucide-react';
 import { AppContext } from '../App';
 import { isSameDay, format, startOfWeek, endOfWeek, eachDayOfInterval, subWeeks, addWeeks, startOfMonth, endOfMonth, startOfYear } from 'date-fns';
-import { BodyMuscleMap, MuscleLoadInfo, LoadLevel } from './BodyMuscleMap';
+import { BodyMuscleMap, MuscleLoadInfo, LoadLevel, LEVEL_COLORS } from './BodyMuscleMap';
 import { motion, AnimatePresence } from 'framer-motion';
 import { lightTheme } from '../themeStyles';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, Label } from 'recharts';
@@ -24,7 +24,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
   const entitlement = useEntitlement();
   const [showPaywall, setShowPaywall] = useState(false);
   const [analysisPeriod, setAnalysisPeriod] = useState<'week' | 'month'>('week');
-  const [selectedVolumeMuscle, setSelectedVolumeMuscle] = useState<MuscleGroup | null>(null);
+  const [selectedVolumeMuscle, setSelectedVolumeMuscle] = useState<CoreMuscleGroup | null>(null);
   const [chartWeekOffset, setChartWeekOffset] = useState(0);
 
   const chartWeekStart = useMemo(() => {
@@ -83,11 +83,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
   }, [filteredHistory]);
 
   const [confirmDelete, setConfirmDelete] = useState<{ sessionId: string, exerciseId: string } | null>(null);
+  const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState<string | null>(null);
 
   const handleDeleteSession = (sessionId: string) => {
-    if (window.confirm('確定要永久刪除這筆訓練紀錄嗎？此動作無法復原。')) {
-      onUpdateHistory(prev => prev.filter(s => s.id !== sessionId));
-    }
+    setConfirmDeleteSessionId(sessionId);
+  };
+
+  const executeDeleteSession = (sessionId: string) => {
+    onUpdateHistory(prev => prev.filter(s => s.id !== sessionId));
+    setConfirmDeleteSessionId(null);
   };
 
   const executeDeleteExercise = (sessionId: string, exerciseId: string) => {
@@ -103,7 +107,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
     setConfirmDelete(null);
   };
 
-  const muscleGroupsList: MuscleGroup[] = ['chest', 'arms', 'back', 'core', 'quads', 'glutes', 'shoulders', 'fullbody'];
+  // 與訓練頁面完全一致的 6 大肌群（胸部、背部、肩部、腿部、手臂、核心）
+  const muscleGroupsList: CoreMuscleGroup[] = CORE_MUSCLE_GROUPS.map(g => g.key);
 
   const volumeAnalysis = useMemo(() => {
     const now = new Date();
@@ -113,7 +118,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
       start = startOfWeek(now, { weekStartsOn: 1 });
       end = endOfWeek(now, { weekStartsOn: 1 });
     } else {
-      // 真正的「本月」時間區間 (當月 1 號 00:00 至 當月底 23:59:59)
       start = startOfMonth(now);
       end = endOfMonth(now);
     }
@@ -123,71 +127,48 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
 
     const periodHistory = history.filter(s => s.startTime >= startMs && s.startTime <= endMs);
 
-    const stats: Record<MuscleGroup, {
+    const stats: Record<CoreMuscleGroup, {
       sets: number;
       exercises: Record<string, number>;
     }> = {
       chest: { sets: 0, exercises: {} },
       back: { sets: 0, exercises: {} },
-      quads: { sets: 0, exercises: {} },
-      hamstrings: { sets: 0, exercises: {} },
       shoulders: { sets: 0, exercises: {} },
+      quads: { sets: 0, exercises: {} },
       arms: { sets: 0, exercises: {} },
-      core: { sets: 0, exercises: {} },
-      glutes: { sets: 0, exercises: {} },
-      fullbody: { sets: 0, exercises: {} }
+      core: { sets: 0, exercises: {} }
     };
 
     periodHistory.forEach(session => {
       session.exercises.forEach(ex => {
-        let mg: MuscleGroup = ex.muscleGroup || getMuscleGroup(ex.name);
-        const n = ex.name.toLowerCase();
-        if (n.includes('硬舉') || n.includes('deadlift') || n.includes('波比') || n.includes('burpee') || n.includes('壺鈴') || n.includes('swing') || n.includes('全身') || mg === 'fullbody') {
-          stats.fullbody.sets += ex.sets.length;
-          stats.fullbody.exercises[ex.name] = (stats.fullbody.exercises[ex.name] || 0) + ex.sets.length;
-        }
-        // 統整腿部 (膕繩或 legs 歸入 quads 腿部)
-        if (mg === 'hamstrings' || (mg as string) === 'legs') {
-          mg = 'quads';
-        }
-        if (!stats[mg]) {
-          stats[mg] = { sets: 0, exercises: {} };
-        }
-        const count = ex.sets.length;
-        stats[mg].sets += count;
-        stats[mg].exercises[ex.name] = (stats[mg].exercises[ex.name] || 0) + count;
+        const coreGroup = normalizeMuscleGroupToCore(ex.muscleGroup || getMuscleGroup(ex.name), ex.name);
+        const completedCount = ex.sets.filter(s => s.completed).length;
+        const count = completedCount > 0 ? completedCount : ex.sets.length;
+        stats[coreGroup].sets += count;
+        stats[coreGroup].exercises[ex.name] = (stats[coreGroup].exercises[ex.name] || 0) + count;
       });
     });
 
     const isMonthly = analysisPeriod === 'month';
-    const muscleMapData: Record<MuscleGroup, MuscleLoadInfo> = {} as any;
+    const muscleMapData = {} as Record<CoreMuscleGroup, MuscleLoadInfo>;
 
-    (Object.keys(stats) as MuscleGroup[]).forEach(g => {
+    CORE_MUSCLE_GROUPS.forEach(({ key: g }) => {
       const totalSets = stats[g].sets;
       // 月度判定標準：月總組數 ÷ 4 = 平均每週組數
       const evalSets = isMonthly ? totalSets / 4 : totalSets;
       let level: LoadLevel = 'none';
-      let levelLabel = '未訓練';
-      let color = '#CBD5E1';
 
       if (totalSets === 0) {
         level = 'none';
-        levelLabel = '未訓練';
-        color = '#CBD5E1';
-      } else if (evalSets <= 10) {
+      } else if (evalSets <= 6) {
         level = 'light';
-        levelLabel = '輕量等級';
-        color = '#22C55E';
-      } else if (evalSets <= 15) {
+      } else if (evalSets <= 12) {
         level = 'moderate';
-        levelLabel = '適中等級';
-        color = '#F97316';
       } else {
         level = 'exhausted';
-        levelLabel = '力竭等級';
-        color = '#EF4444';
       }
 
+      const palette = LEVEL_COLORS[level];
       const d = getMuscleGroupDisplay(g);
 
       muscleMapData[g] = {
@@ -197,8 +178,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
         sets: totalSets,
         evalSets,
         level,
-        levelLabel,
-        color
+        levelLabel: palette.label,
+        color: palette.fill,
+        textColor: palette.textHex
       };
     });
 
@@ -453,13 +435,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
             </div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#CCFF00] text-black text-xs font-black shadow-xs mb-2">
               <Sparkles className="w-3.5 h-3.5 text-black" />
-              <span>IronLog Pro 專屬功能</span>
+              <span>耶巴蒂 Pro 專屬功能</span>
             </div>
             <h4 className="text-base font-black text-slate-900 mb-1">
               訓練容量分布與肌群熱力圖
             </h4>
             <p className="text-xs text-slate-600 font-medium max-w-xs mb-4">
-              升級 Pro 解鎖肌肉群容量分佈、肌力成長趨勢與進階訓練分析
+              升級耶巴蒂 Pro 解鎖 6 大肌群容量分佈與進階訓練分析
             </p>
             <button
               type="button"
@@ -470,7 +452,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
               className="py-2.5 px-5 bg-black hover:bg-slate-800 text-[#CCFF00] rounded-xl font-black text-xs shadow-md active:scale-95 transition-all flex items-center gap-2"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>升級 Pro 解鎖完整分析</span>
+              <span>升級耶巴蒂 Pro 解鎖</span>
             </button>
           </div>
         )}
@@ -548,7 +530,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
                   </div>
                   <div 
                     className="text-xs font-bold leading-tight mt-0.5"
-                    style={{ color: volumeAnalysis.muscleMapData[selectedVolumeMuscle].color }}
+                    style={{ color: volumeAnalysis.muscleMapData[selectedVolumeMuscle].textColor }}
                   >
                     {volumeAnalysis.muscleMapData[selectedVolumeMuscle].levelLabel}
                   </div>
@@ -758,12 +740,59 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
         </div>
       </div>
 
-      {/* Pro Paywall Modal */}
+      {/* 刪除整筆訓練紀錄的應用內確認彈窗 */}
+      <AnimatePresence>
+        {confirmDeleteSessionId && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 z-[1000] flex items-center justify-center p-5 backdrop-blur-sm"
+            onClick={() => setConfirmDeleteSessionId(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, y: 12 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 12 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-[28px] p-6 max-w-xs w-full shadow-2xl space-y-4 text-center"
+            >
+              <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-black text-slate-900">刪除這次訓練紀錄？</h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  此動作無法復原，將會永久移除這筆訓練紀錄。
+                </p>
+              </div>
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteSessionId(null)}
+                  className="flex-1 h-11 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs cursor-pointer"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={() => executeDeleteSession(confirmDeleteSessionId)}
+                  className="flex-1 h-11 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-sm cursor-pointer"
+                >
+                  確認刪除
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 耶巴蒂 Pro Paywall Modal */}
       <ProPaywall
         isOpen={showPaywall}
         onClose={() => setShowPaywall(false)}
-        featureTitle="訓練容量分布與趨勢分析"
-        featureDescription="升級 Pro 解鎖肌肉群容量分佈、肌力成長趨勢與進階訓練分析。"
+        featureTitle="訓練容量分布與肌群熱力圖"
+        featureDescription="升級耶巴蒂 Pro 解鎖 6 大肌群容量分佈與進階訓練分析。"
       />
     </div>
   );

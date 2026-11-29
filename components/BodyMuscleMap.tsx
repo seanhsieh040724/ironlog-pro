@@ -1,5 +1,4 @@
 import React from 'react';
-import { MuscleGroup } from '../types';
 import { CoreMuscleGroup } from '../utils/fitnessMath';
 
 export type LoadLevel = 'none' | 'light' | 'moderate' | 'exhausted';
@@ -24,37 +23,45 @@ interface BodyMuscleMapProps {
   isMonthly?: boolean;
 }
 
-// 品牌一致的中性漸進色階（避免把高訓練量誤顯示為錯誤/紅燈警告）
+/**
+ * 色盲友善的單色系明度漸進色階（冷灰 → 淺藍 → 鈷藍 → 深靛藍）
+ * - 紅綠色盲 / 藍黃色盲皆可透過明度階梯清晰區分
+ * - 中性呈現「訓練容量累積」強度，避免紅綠燈語意誤導（綠＝好／紅＝警告）
+ */
 export const LEVEL_COLORS: Record<
   LoadLevel,
-  { bg: string; text: string; fill: string; border: string; label: string }
+  { bg: string; text: string; fill: string; textHex: string; border: string; label: string }
 > = {
   none: {
     bg: 'bg-slate-100',
     text: 'text-slate-500',
     fill: '#E2E8F0',
+    textHex: '#64748B',
     border: 'border-slate-200',
     label: '未訓練'
   },
   light: {
-    bg: 'bg-lime-100',
-    text: 'text-[#3F6212]',
-    fill: '#BEF264',
-    border: 'border-lime-300',
-    label: '輕量'
+    bg: 'bg-blue-100',
+    text: 'text-blue-700',
+    fill: '#93C5FD',
+    textHex: '#1D4ED8',
+    border: 'border-blue-300',
+    label: '低容量'
   },
   moderate: {
-    bg: 'bg-lime-200',
-    text: 'text-[#365314]',
-    fill: '#65A30D',
-    border: 'border-lime-500',
+    bg: 'bg-blue-600/15',
+    text: 'text-blue-800',
+    fill: '#2563EB',
+    textHex: '#1E40AF',
+    border: 'border-blue-600',
     label: '適中'
   },
   exhausted: {
-    bg: 'bg-slate-900',
-    text: 'text-[#1A2E05]',
-    fill: '#1A2E05',
-    border: 'border-slate-800',
+    bg: 'bg-indigo-950/15',
+    text: 'text-indigo-950',
+    fill: '#1E1B4B',
+    textHex: '#1E1B4B',
+    border: 'border-indigo-950',
     label: '高容量'
   }
 };
@@ -73,7 +80,7 @@ export const BodyMuscleMap: React.FC<BodyMuscleMapProps> = ({
 
   const getOpacity = (group: CoreMuscleGroup): number => {
     if (!selectedGroup) return 1;
-    return selectedGroup === group ? 1 : 0.25;
+    return selectedGroup === group ? 1 : 0.22;
   };
 
   const selectedInfo = selectedGroup ? muscleData[selectedGroup] : null;
@@ -83,7 +90,7 @@ export const BodyMuscleMap: React.FC<BodyMuscleMapProps> = ({
       {/* 正反面人體圖 */}
       <div className="w-full flex items-center justify-center gap-3 sm:gap-6 relative min-h-[300px]">
         {selectedInfo && (
-          <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-30 bg-white px-4 py-2 rounded-2xl shadow-lg border border-black/10 flex flex-col items-center pointer-events-none min-w-[120px]">
+          <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-30 bg-white px-4 py-2 rounded-2xl shadow-lg border border-black/10 flex flex-col items-center pointer-events-none min-w-[128px]">
             <span className="text-xs font-bold text-slate-600">{selectedInfo.nameCn}</span>
             <span className="text-base font-black text-slate-900 leading-tight mt-0.5 tabular-nums">
               {selectedInfo.sets} 組
@@ -105,45 +112,48 @@ export const BodyMuscleMap: React.FC<BodyMuscleMapProps> = ({
 
         {/* 正面人體 */}
         <div className="relative w-36 h-72 sm:w-40 sm:h-80 flex items-center justify-center">
-          <svg viewBox="0 0 240 484" className="w-full h-full overflow-visible">
-            {/* Chest */}
-            <g opacity={getOpacity('chest')} fill={getColor('chest')} className="transition-all duration-300">
-              <path d="M 79,96 C 91,95 106,97 118,100 C 118,118 117,134 116,142 C 103,143 89,138 79,128 C 77,118 77,106 79,96 Z" />
-              <path d="M 122,100 C 134,97 149,95 161,96 C 163,106 163,118 161,128 C 151,138 137,143 124,142 C 123,134 122,118 122,100 Z" />
-            </g>
+          <svg viewBox="0 0 240 484" className="w-full h-full overflow-hidden">
+            <defs>
+              {/* 依 body-front.png 精確輪廓內縮裁切，確保色塊絕不凸出人體線稿 */}
+              <clipPath id="front-body-clip">
+                {/* 軀幹 + 雙腿輪廓 */}
+                <path d="M 101,82 L 75,90 L 63,100 L 59,112 L 59,132 L 77,140 L 82,152 L 85,170 L 84,192 L 82,212 L 79,232 L 75,254 L 75,286 L 77,302 L 81,318 L 81,346 L 78,370 L 80,392 L 84,418 L 99,418 L 103,394 L 106,370 L 103,350 L 106,332 L 109,312 L 114,290 L 118,262 L 122,262 L 126,290 L 131,312 L 134,332 L 137,350 L 134,370 L 137,394 L 141,418 L 156,418 L 160,392 L 162,370 L 159,346 L 159,318 L 163,302 L 165,286 L 165,254 L 161,232 L 158,212 L 156,192 L 155,170 L 158,152 L 163,140 L 181,132 L 181,112 L 177,100 L 165,90 L 139,82 Z" />
+                {/* 左臂輪廓 */}
+                <path d="M 76,92 L 62,102 L 58,118 L 57,138 L 54,154 L 47,172 L 43,192 L 41,212 L 38,229 L 52,229 L 57,210 L 65,190 L 70,170 L 74,150 L 79,134 Z" />
+                {/* 右臂輪廓 */}
+                <path d="M 164,92 L 178,102 L 182,118 L 183,138 L 186,154 L 193,172 L 197,192 L 199,212 L 202,229 L 188,229 L 183,210 L 175,190 L 170,170 L 166,150 L 161,134 Z" />
+              </clipPath>
+            </defs>
 
-            {/* Shoulders */}
-            <g opacity={getOpacity('shoulders')} fill={getColor('shoulders')} className="transition-all duration-300">
-              <path d="M 77,96 C 77,87 68,85 61,92 C 54,100 55,115 57,128 C 65,136 75,130 77,120 C 78,112 77,104 77,96 Z" />
-              <path d="M 163,96 C 163,87 172,85 179,92 C 186,100 185,115 183,128 C 175,136 165,130 163,120 C 162,112 163,104 163,96 Z" />
-            </g>
+            <g clipPath="url(#front-body-clip)">
+              {/* 胸部 */}
+              <g opacity={getOpacity('chest')} fill={getColor('chest')} className="transition-all duration-300">
+                <path d="M 78,94 C 91,92 106,94 119,98 L 119,140 C 104,141 88,136 78,125 Z" />
+                <path d="M 121,98 C 134,94 149,92 162,94 L 162,125 C 152,136 136,141 121,140 Z" />
+              </g>
 
-            {/* Arms */}
-            <g opacity={getOpacity('arms')} fill={getColor('arms')} className="transition-all duration-300">
-              <path d="M 57,128 C 54,138 53,154 55,172 C 60,176 67,170 68,156 C 69,142 67,134 57,128 Z" />
-              <path d="M 54,174 C 48,188 43,208 36,230 C 38,238 48,235 52,222 C 57,204 61,188 65,174 Z" />
-              <path d="M 183,128 C 186,138 187,154 185,172 C 180,176 173,170 172,156 C 171,142 173,134 183,128 Z" />
-              <path d="M 186,174 C 192,188 197,208 204,230 C 202,238 192,235 188,222 C 183,204 179,188 175,174 Z" />
-            </g>
+              {/* 肩部 */}
+              <g opacity={getOpacity('shoulders')} fill={getColor('shoulders')} className="transition-all duration-300">
+                <path d="M 80,88 L 62,98 L 58,118 L 58,134 L 77,128 L 80,104 Z" />
+                <path d="M 160,88 L 178,98 L 182,118 L 182,134 L 163,128 L 160,104 Z" />
+              </g>
 
-            {/* Core */}
-            <g opacity={getOpacity('core')} fill={getColor('core')} className="transition-all duration-300">
-              <path d="M 105,146 C 112,146 118,146 119,146 L 119,168 L 104,168 Z" />
-              <path d="M 121,146 L 135,146 L 136,168 L 121,168 Z" />
-              <path d="M 103,170 L 119,170 L 119,194 L 102,194 Z" />
-              <path d="M 121,170 L 137,170 L 138,194 L 121,194 Z" />
-              <path d="M 102,196 L 119,196 L 119,228 C 113,232 106,224 101,215 Z" />
-              <path d="M 121,196 L 138,196 L 139,215 C 134,224 127,232 121,228 Z" />
-              <path d="M 84,160 C 81,180 83,204 87,220 C 93,224 99,220 101,210 C 99,190 99,172 101,160 Z" />
-              <path d="M 156,160 C 159,180 157,204 153,220 C 147,224 141,220 139,210 C 141,190 141,172 139,160 Z" />
-            </g>
+              {/* 手臂（上臂＋前臂，精確對齊斜向輪廓且止於手腕） */}
+              <g opacity={getOpacity('arms')} fill={getColor('arms')} className="transition-all duration-300">
+                <path d="M 57,130 L 77,128 L 74,154 L 70,174 L 64,196 L 56,214 L 52,229 L 38,229 L 41,210 L 43,190 L 47,170 L 54,150 Z" />
+                <path d="M 183,130 L 163,128 L 166,154 L 170,174 L 176,196 L 184,214 L 188,229 L 202,229 L 199,210 L 197,190 L 193,170 L 186,150 Z" />
+              </g>
 
-            {/* Legs */}
-            <g opacity={getOpacity('quads')} fill={getColor('quads')} className="transition-all duration-300">
-              <path d="M 86,230 C 77,255 76,290 79,322 C 85,332 105,334 114,322 C 118,295 118,260 112,232 C 103,230 93,230 86,230 Z" />
-              <path d="M 154,230 C 163,255 164,290 161,322 C 155,332 135,334 126,322 C 122,295 122,260 128,232 C 137,230 147,230 154,230 Z" />
-              <path d="M 81,345 C 77,370 77,398 84,425 C 93,427 103,422 104,405 C 105,380 103,360 99,345 Z" />
-              <path d="M 159,345 C 163,370 163,398 156,425 C 147,427 137,422 136,405 C 135,380 137,360 141,345 Z" />
+              {/* 核心（腹直肌＋腹斜肌） */}
+              <g opacity={getOpacity('core')} fill={getColor('core')} className="transition-all duration-300">
+                <path d="M 80,141 L 160,141 L 157,172 L 158,205 L 161,232 C 146,240 134,244 120,245 C 106,244 94,240 79,232 L 82,205 L 83,172 Z" />
+              </g>
+
+              {/* 腿部（股四頭肌＋小腿前側，精確避開腿縫） */}
+              <g opacity={getOpacity('quads')} fill={getColor('quads')} className="transition-all duration-300">
+                <path d="M 76,232 C 92,238 106,242 119,246 L 118,266 L 114,292 L 109,314 L 106,334 L 103,352 L 106,372 L 102,398 L 99,418 L 84,418 L 80,392 L 78,370 L 81,344 L 81,316 L 76,296 L 75,260 Z" />
+                <path d="M 164,232 C 148,238 134,242 121,246 L 122,266 L 126,292 L 131,314 L 134,334 L 137,352 L 134,372 L 138,398 L 141,418 L 156,418 L 160,392 L 162,370 L 159,344 L 159,316 L 164,296 L 165,260 Z" />
+              </g>
             </g>
 
             <image
@@ -157,19 +167,19 @@ export const BodyMuscleMap: React.FC<BodyMuscleMapProps> = ({
             />
 
             {/* Interactive Click Areas */}
-            <path d="M 76,92 L 164,92 L 164,144 L 76,144 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('chest')}>
+            <path d="M 76,92 L 164,92 L 164,142 L 76,142 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('chest')}>
               <title>胸部</title>
             </path>
-            <path d="M 53,85 L 79,85 L 79,135 L 53,135 Z M 161,85 L 187,85 L 187,135 L 161,135 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('shoulders')}>
+            <path d="M 54,86 L 80,86 L 80,134 L 54,134 Z M 160,86 L 186,86 L 186,134 L 160,134 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('shoulders')}>
               <title>肩部</title>
             </path>
-            <path d="M 33,130 L 69,130 L 69,245 L 33,245 Z M 171,130 L 207,130 L 207,245 L 171,245 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('arms')}>
+            <path d="M 35,132 L 76,132 L 76,232 L 35,232 Z M 164,132 L 205,132 L 205,232 L 164,232 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('arms')}>
               <title>手臂</title>
             </path>
-            <path d="M 81,145 L 159,145 L 159,230 L 81,230 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('core')}>
+            <path d="M 78,142 L 162,142 L 162,238 L 78,238 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('core')}>
               <title>核心</title>
             </path>
-            <path d="M 73,230 L 167,230 L 167,435 L 73,435 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('quads')}>
+            <path d="M 72,238 L 168,238 L 168,425 L 72,425 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('quads')}>
               <title>腿部</title>
             </path>
           </svg>
@@ -177,36 +187,41 @@ export const BodyMuscleMap: React.FC<BodyMuscleMapProps> = ({
 
         {/* 背面人體 */}
         <div className="relative w-36 h-72 sm:w-40 sm:h-80 flex items-center justify-center">
-          <svg viewBox="0 0 240 484" className="w-full h-full overflow-visible">
-            {/* Back */}
-            <g opacity={getOpacity('back')} fill={getColor('back')} className="transition-all duration-300">
-              <path d="M 107,64 C 115,62 125,62 133,64 C 135,77 143,86 151,94 C 139,100 127,110 120,122 C 113,110 101,100 89,94 C 97,86 105,77 107,64 Z" />
-              <path d="M 89,96 C 97,104 105,112 118,124 L 118,214 C 107,208 99,194 93,177 C 85,152 85,122 89,96 Z" />
-              <path d="M 151,96 C 143,104 135,112 122,124 L 122,214 C 133,208 141,194 147,177 C 155,152 155,122 151,96 Z" />
-            </g>
+          <svg viewBox="0 0 240 484" className="w-full h-full overflow-hidden">
+            <defs>
+              {/* 依 body-back.png 精確輪廓內縮裁切，確保色塊絕不凸出人體線稿 */}
+              <clipPath id="back-body-clip">
+                {/* 軀幹 + 臀腿輪廓 */}
+                <path d="M 106,68 L 91,82 L 66,92 L 58,104 L 55,120 L 57,136 L 77,142 L 82,162 L 85,176 L 82,196 L 80,218 L 78,240 L 74,264 L 76,292 L 81,314 L 80,342 L 77,372 L 80,396 L 84,420 L 99,420 L 103,396 L 106,374 L 103,352 L 106,336 L 109,312 L 114,292 L 117,264 L 123,264 L 126,292 L 131,312 L 134,336 L 137,352 L 134,374 L 137,396 L 141,420 L 156,420 L 160,396 L 163,372 L 160,342 L 159,314 L 164,292 L 166,264 L 162,240 L 160,218 L 158,196 L 155,176 L 158,162 L 163,142 L 183,136 L 185,120 L 182,104 L 174,92 L 149,82 L 134,68 Z" />
+                {/* 左臂輪廓 */}
+                <path d="M 76,92 L 58,104 L 55,122 L 55,146 L 51,164 L 46,184 L 42,204 L 39,224 L 36,232 L 52,232 L 57,212 L 64,192 L 69,172 L 74,150 L 77,136 Z" />
+                {/* 右臂輪廓 */}
+                <path d="M 164,92 L 182,104 L 185,122 L 185,146 L 189,164 L 194,184 L 198,204 L 201,224 L 204,232 L 188,232 L 183,212 L 176,192 L 171,172 L 166,150 L 163,136 Z" />
+              </clipPath>
+            </defs>
 
-            {/* 臀部與腿後側統一歸屬於腿部肌群（quads） */}
-            <g opacity={getOpacity('quads')} fill={getColor('quads')} className="transition-all duration-300">
-              <path d="M 81,217 C 75,232 77,254 87,268 C 99,272 111,268 118,254 C 119,238 118,224 118,217 C 105,216 93,216 81,217 Z" />
-              <path d="M 159,217 C 165,232 163,254 153,268 C 141,272 129,268 122,254 C 121,238 122,224 122,217 C 135,216 147,216 159,217 Z" />
-              <path d="M 85,270 C 79,290 78,317 81,344 C 89,348 107,348 113,337 C 116,317 116,292 115,270 Z" />
-              <path d="M 155,270 C 161,290 162,317 159,344 C 151,348 133,348 127,337 C 124,317 124,292 125,270 Z" />
-              <path d="M 80,347 C 76,370 77,397 82,424 C 90,427 101,422 103,404 C 105,380 103,362 99,347 Z" />
-              <path d="M 160,347 C 164,370 163,397 158,424 C 150,427 139,422 137,404 C 135,380 137,362 141,347 Z" />
-            </g>
+            <g clipPath="url(#back-body-clip)">
+              {/* 背部（斜方肌＋背闊肌＋豎脊肌） */}
+              <g opacity={getOpacity('back')} fill={getColor('back')} className="transition-all duration-300">
+                <path d="M 106,68 L 134,68 L 152,86 L 164,102 L 163,142 L 156,178 L 159,212 L 81,212 L 84,178 L 77,142 L 76,102 L 88,86 Z" />
+              </g>
 
-            {/* Rear Deltoids */}
-            <g opacity={getOpacity('shoulders')} fill={getColor('shoulders')} className="transition-all duration-300">
-              <path d="M 87,94 C 77,90 65,94 59,104 C 55,116 56,127 59,137 C 69,134 77,126 81,112 C 83,104 85,98 87,94 Z" />
-              <path d="M 153,94 C 163,90 175,94 181,104 C 185,116 184,127 181,137 C 171,134 163,126 159,112 C 157,104 155,98 153,94 Z" />
-            </g>
+              {/* 臀部與腿後側統一歸屬於腿部肌群（quads） */}
+              <g opacity={getOpacity('quads')} fill={getColor('quads')} className="transition-all duration-300">
+                <path d="M 79,214 L 161,214 L 166,262 L 164,292 L 159,316 L 161,346 L 163,372 L 156,420 L 141,420 L 135,374 L 137,350 L 131,312 L 126,290 L 122,262 L 118,262 L 114,290 L 109,312 L 103,350 L 105,374 L 99,420 L 84,420 L 77,372 L 79,346 L 81,316 L 76,292 L 74,262 Z" />
+              </g>
 
-            {/* Arms Back */}
-            <g opacity={getOpacity('arms')} fill={getColor('arms')} className="transition-all duration-300">
-              <path d="M 57,137 C 53,148 51,162 54,180 C 59,182 66,177 67,164 C 69,150 66,142 57,137 Z" />
-              <path d="M 53,182 C 46,197 41,218 35,240 C 38,247 46,244 50,230 C 56,212 60,196 63,182 Z" />
-              <path d="M 183,137 C 187,148 189,162 186,180 C 181,182 174,177 173,164 C 171,150 174,142 183,137 Z" />
-              <path d="M 187,182 C 194,197 199,218 205,240 C 202,247 194,244 190,230 C 184,212 180,196 177,182 Z" />
+              {/* 後三角肌（肩部） */}
+              <g opacity={getOpacity('shoulders')} fill={getColor('shoulders')} className="transition-all duration-300">
+                <path d="M 86,88 L 60,96 L 54,116 L 56,136 L 76,130 L 82,108 Z" />
+                <path d="M 154,88 L 180,96 L 186,116 L 184,136 L 164,130 L 158,108 Z" />
+              </g>
+
+              {/* 手臂後側（三頭肌＋前臂，止於手腕） */}
+              <g opacity={getOpacity('arms')} fill={getColor('arms')} className="transition-all duration-300">
+                <path d="M 55,134 L 76,130 L 73,156 L 68,178 L 62,200 L 55,220 L 52,232 L 36,232 L 40,210 L 44,188 L 50,164 Z" />
+                <path d="M 185,134 L 164,130 L 167,156 L 172,178 L 178,200 L 185,220 L 188,232 L 204,232 L 200,210 L 196,188 L 190,164 Z" />
+              </g>
             </g>
 
             <image
@@ -220,27 +235,27 @@ export const BodyMuscleMap: React.FC<BodyMuscleMapProps> = ({
             />
 
             {/* Interactive Click Areas */}
-            <path d="M 77,62 L 163,62 L 163,216 L 77,216 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('back')}>
+            <path d="M 76,66 L 164,66 L 164,214 L 76,214 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('back')}>
               <title>背部</title>
             </path>
-            <path d="M 53,87 L 81,87 L 81,137 L 53,137 Z M 159,87 L 187,87 L 187,137 L 159,137 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('shoulders')}>
+            <path d="M 52,88 L 82,88 L 82,138 L 52,138 Z M 158,88 L 188,88 L 188,138 L 158,138 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('shoulders')}>
               <title>肩部</title>
             </path>
-            <path d="M 31,132 L 69,132 L 69,250 L 31,250 Z M 171,132 L 209,132 L 209,250 L 171,250 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('arms')}>
+            <path d="M 33,134 L 76,134 L 76,235 L 33,235 Z M 164,134 L 207,134 L 207,235 L 164,235 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('arms')}>
               <title>手臂</title>
             </path>
-            <path d="M 73,217 L 167,217 L 167,437 L 73,437 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('quads')}>
+            <path d="M 72,214 L 168,214 L 168,425 L 72,425 Z" fill="transparent" className="cursor-pointer" onClick={() => onSelectGroup('quads')}>
               <title>腿部</title>
             </path>
           </svg>
         </div>
       </div>
 
-      {/* 完整圖例（含 0 組未訓練狀態，視覺漸進清晰） */}
+      {/* 單色系明度圖例（色盲友善，清楚反映容量累積強度） */}
       <div className="grid grid-cols-4 gap-2 w-full bg-slate-50 rounded-2xl p-2.5 border border-black/5">
         {([
           { level: 'none' as LoadLevel, label: '未訓練', range: '0 組' },
-          { level: 'light' as LoadLevel, label: '輕量', range: isMonthly ? '1–24 組' : '1–6 組' },
+          { level: 'light' as LoadLevel, label: '低容量', range: isMonthly ? '1–24 組' : '1–6 組' },
           { level: 'moderate' as LoadLevel, label: '適中', range: isMonthly ? '25–48 組' : '7–12 組' },
           { level: 'exhausted' as LoadLevel, label: '高容量', range: isMonthly ? '49+ 組' : '13+ 組' }
         ]).map((item) => (
@@ -252,7 +267,7 @@ export const BodyMuscleMap: React.FC<BodyMuscleMapProps> = ({
               />
               <span className="text-[11px] font-bold text-slate-800">{item.label}</span>
             </div>
-            <span className="text-[10px] font-medium text-slate-500 mt-0.5">{item.range}</span>
+            <span className="text-[10px] font-medium text-slate-500 mt-0.5 tabular-nums">{item.range}</span>
           </div>
         ))}
       </div>

@@ -69,7 +69,7 @@ export default async function handler(req: any, res: any) {
       });
     }
     return res.status(500).json({
-      error: "IronLog 教練目前連線繁忙，請確認網路連線並稍候再試。",
+      error: "AI 教練目前連線繁忙，請確認網路連線並稍候再試。",
     });
   }
 }

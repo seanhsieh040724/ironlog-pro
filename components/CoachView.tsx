@@ -280,7 +280,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
       const errorMsg: ChatMessage = {
         id: crypto.randomUUID(),
         role: 'model',
-        text: 'IronLog 教練目前連線繁忙，暫時無法回應，請確認網路連線並稍候再試。',
+        text: 'AI 教練目前連線繁忙，暫時無法回應，請確認網路連線並稍候再試。',
         timestamp: Date.now()
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -373,7 +373,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
           )}
           <div className="min-w-0">
             <h1 className="text-base font-black text-slate-900 tracking-tight truncate">
-              IronLog 教練
+              AI 教練
             </h1>
           </div>
         </div>
@@ -456,10 +456,10 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
 
             <div className="space-y-1.5 max-w-xs">
               <h2 className="text-lg font-black text-slate-900 tracking-tight">
-                IronLog 教練（{coachTone === '港式教練' ? '港式語氣' : '台式語氣'}）
+                AI 教練（{coachTone === '港式教練' ? '港式語氣' : '台式語氣'}）
               </h2>
               <p className="text-xs font-medium text-slate-500 leading-relaxed">
-                可直接請我生成今日課表並一鍵套用開始訓練，或詢問動作技巧、增肌減脂與超商高蛋白搭配。
+                可直接請我安排今日課表並一鍵套用到今日訓練或存成課表，也能詢問動作技巧與高蛋白飲食搭配。
               </p>
             </div>
           </motion.div>
@@ -545,12 +545,12 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
                                 {isSavedRoutine ? (
                                   <>
                                     <Check className="w-3.5 h-3.5" />
-                                    <span>已加入課表</span>
+                                    <span>已儲存至課表</span>
                                   </>
                                 ) : (
                                   <>
                                     <BookmarkPlus className="w-3.5 h-3.5" />
-                                    <span>套用至課表</span>
+                                    <span>儲存至課表</span>
                                   </>
                                 )}
                               </button>
@@ -560,7 +560,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
                                 className="py-2.5 px-3 rounded-xl bg-[#CCFF00] hover:bg-[#b8e600] active:scale-[0.98] text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
                               >
                                 <Play className="w-3.5 h-3.5 fill-current" />
-                                <span>開始今日訓練</span>
+                                <span>套用到今日訓練</span>
                               </button>
                             </div>
                           </div>
@@ -657,7 +657,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
                       style={{ animationDelay: '300ms' }}
                     />
                   </div>
-                  <span>IronLog 教練正在整理建議...</span>
+                  <span>AI 教練正在整理建議...</span>
                 </div>
               </motion.div>
             )}
@@ -697,7 +697,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
           {entitlement.isPro ? (
             <span className="text-[#3F6212] font-bold flex items-center gap-1">
               <Sparkles className="w-3 h-3 text-[#3F6212]" />
-              <span>IronLog Pro 已解鎖（每日合理使用額度）</span>
+              <span>耶巴蒂 Pro 已解鎖（每日合理使用額度）</span>
             </span>
           ) : (
             <button
@@ -707,7 +707,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
             >
               <span className="flex items-center gap-1">
                 <Lock className="w-3 h-3 text-slate-600" />
-                <span>IronLog 教練為 Pro 專屬功能</span>
+                <span>AI 教練為耶巴蒂 Pro 專屬功能</span>
               </span>
               <span className="text-black bg-[#CCFF00] hover:bg-[#b8e600] px-2.5 py-0.5 rounded-full font-black text-[10px] flex items-center gap-1 shadow-2xs transition-all active:scale-95">
                 <Sparkles className="w-2.5 h-2.5 text-black" />
@@ -730,7 +730,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
               ref={inputRef}
               type="text"
               placeholder={
-                entitlement.isPro ? '向 IronLog 教練提問或生成課表...' : '升級 Pro 解鎖向教練提問...'
+                entitlement.isPro ? '向 AI 教練提問或生成課表...' : '升級耶巴蒂 Pro 解鎖向教練提問...'
               }
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
@@ -780,7 +780,7 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
               </div>
               <h3 className="text-base font-black text-slate-900">清除對話紀錄？</h3>
               <p className="text-xs text-slate-500 font-medium">
-                這將清空與 IronLog 教練的本機聊天記錄，不會影響已套用的訓練課表。
+                這將清空與 AI 教練的本機聊天記錄，不會影響已儲存的訓練課表。
               </p>
               <div className="flex gap-2.5 pt-2">
                 <button
@@ -803,12 +803,12 @@ export const CoachView: React.FC<CoachViewProps> = ({ onBack }) => {
         )}
       </AnimatePresence>
 
-      {/* 共用 IronLog Pro Paywall */}
+      {/* 共用耶巴蒂 Pro Paywall */}
       <ProPaywall
         isOpen={showPaywall}
         onClose={() => setShowPaywall(false)}
-        featureTitle="IronLog 教練"
-        featureDescription="升級 IronLog Pro 即可向教練諮詢、切換港式／台式語氣，並一鍵套用生成的個人課表。"
+        featureTitle="AI 教練"
+        featureDescription="升級耶巴蒂 Pro 即可向 AI 教練諮詢、切換港式／台式語氣，並一鍵套用生成的個人課表。"
       />
     </div>
   );

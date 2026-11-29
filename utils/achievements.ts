@@ -168,7 +168,7 @@ export const ACHIEVEMENT_DEFINITIONS: AchievementDefinition[] = [
     id: 'first_workout',
     title: 'Lightweight 啟航',
     subtitle: '踏出鋼鐵第一步',
-    description: '在 IronLog 完成並記錄人生第 1 次訓練。',
+    description: '在耶巴蒂完成並記錄人生第 1 次訓練。',
     category: 'milestone',
     rarity: 'common',
     xp: 100,

@@ -277,7 +277,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 90, opacity: 0 }}
           transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 74px)' }}
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px)' }}
           className="fixed left-0 right-0 max-w-md mx-auto px-3 z-[80] pointer-events-none"
         >
           <div className="pointer-events-auto bg-white rounded-[24px] border border-black/15 shadow-[0_12px_36px_rgba(0,0,0,0.16)] overflow-hidden">

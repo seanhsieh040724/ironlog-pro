@@ -85,6 +85,8 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
   // 保留選定的肌群分類與搜尋字串，即使切換 tab 或重新渲染也不會被重置
   const [activeCategory, setActiveCategory] = useState<string>(preservedWorkoutState.activeCategory);
   const [searchTerm, setSearchTerm] = useState(preservedWorkoutState.searchTerm);
+  const [showFinishEmptyConfirm, setShowFinishEmptyConfirm] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
   // 通知父層是否處於動作詳情模式（進入詳情時隱藏全域標頭以釋放垂直空間）
   useEffect(() => {
@@ -482,6 +484,33 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
     0
   );
 
+  const resetAndDiscardSession = () => {
+    setShowFinishEmptyConfirm(false);
+    setShowDiscardConfirm(false);
+    preservedWorkoutState.shouldRestore = false;
+    preservedWorkoutState.scrollMain = 0;
+    preservedWorkoutState.scrollWindow = 0;
+    preservedWorkoutState.lastExerciseName = '';
+    setActiveExerciseId(null);
+    onDiscardWorkout();
+    context?.showToast('已結束訓練', 'info');
+  };
+
+  const handleAttemptFinish = () => {
+    if (totalCompletedSets === 0) {
+      setShowFinishEmptyConfirm(true);
+      return;
+    }
+    const result = onFinish();
+    if (result !== false) {
+      preservedWorkoutState.shouldRestore = false;
+      preservedWorkoutState.scrollMain = 0;
+      preservedWorkoutState.scrollWindow = 0;
+      preservedWorkoutState.lastExerciseName = '';
+      setActiveExerciseId(null);
+    }
+  };
+
   // 更新某組重量並選擇性套用到後方尚未完成的組數
   const updateSetWeight = (exerciseId: string, setIndex: number, rawWeight: number) => {
     const cleanWeight = Math.max(0, Math.round(rawWeight * 10) / 10);
@@ -610,16 +639,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      const result = onFinish();
-                      if (result !== false) {
-                        preservedWorkoutState.shouldRestore = false;
-                        preservedWorkoutState.scrollMain = 0;
-                        preservedWorkoutState.scrollWindow = 0;
-                        preservedWorkoutState.lastExerciseName = '';
-                        setActiveExerciseId(null);
-                      }
-                    }}
+                    onClick={handleAttemptFinish}
                     className="h-11 px-4 rounded-xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-xs flex items-center gap-1.5 active:scale-95 transition-all shadow-xs shrink-0 cursor-pointer"
                   >
                     <Save className="w-4 h-4 stroke-[2.5]" />
@@ -635,8 +655,10 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (totalCompletedSets === 0 || window.confirm('確定要放棄本次進行中的訓練嗎？未儲存的紀錄將會清除。')) {
-                        onDiscardWorkout();
+                      if (totalCompletedSets === 0) {
+                        resetAndDiscardSession();
+                      } else {
+                        setShowDiscardConfirm(true);
                       }
                     }}
                     className="text-xs text-slate-400 hover:text-red-600 font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer"
@@ -1203,19 +1225,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
 
                   <button 
                     type="button"
-                    onClick={() => {
-                      if (!session.timerStartedAt && session.timerStatus !== 'running') {
-                        onUpdate({ ...session, isActive: true, timerStartedAt: Date.now(), timerStatus: 'running' });
-                      }
-                      const result = onFinish();
-                      if (result !== false) {
-                        preservedWorkoutState.shouldRestore = false;
-                        preservedWorkoutState.scrollMain = 0;
-                        preservedWorkoutState.scrollWindow = 0;
-                        preservedWorkoutState.lastExerciseName = '';
-                        setActiveExerciseId(null);
-                      }
-                    }} 
+                    onClick={handleAttemptFinish} 
                     className="h-11 rounded-xl bg-white hover:bg-slate-50 text-slate-900 border-2 border-slate-900/20 hover:border-slate-900 font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                   >
                     <Save className="w-4 h-4 stroke-[2.5]" />
@@ -1235,6 +1245,100 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                 />
               </div>
             )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 尚未勾選完成組數時的「結束訓練」彈窗（取代會被 iframe/WebView 封鎖的 alert） */}
+      <AnimatePresence>
+        {showFinishEmptyConfirm && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowFinishEmptyConfirm(false)}
+            className="fixed inset-0 bg-black/55 z-[1100] flex items-center justify-center p-5 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ scale: 0.94, y: 12 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.94, y: 12 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-[28px] p-6 max-w-xs w-full shadow-2xl space-y-4 text-center"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-900 flex items-center justify-center mx-auto">
+                <Timer className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-black text-slate-900">尚未勾選已完成的組數</h3>
+                <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                  至少勾選 1 組完成才會存入歷史紀錄。你可以繼續記錄，或直接結束本次訓練並停止計時。
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowFinishEmptyConfirm(false)}
+                  className="w-full h-11 rounded-xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-xs transition-all cursor-pointer"
+                >
+                  繼續訓練
+                </button>
+                <button
+                  type="button"
+                  onClick={resetAndDiscardSession}
+                  className="w-full h-11 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 font-bold text-xs transition-all cursor-pointer"
+                >
+                  結束訓練（不儲存紀錄）
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 放棄已勾選組數之進行中訓練的確認彈窗 */}
+      <AnimatePresence>
+        {showDiscardConfirm && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowDiscardConfirm(false)}
+            className="fixed inset-0 bg-black/55 z-[1100] flex items-center justify-center p-5 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ scale: 0.94, y: 12 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.94, y: 12 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-[28px] p-6 max-w-xs w-full shadow-2xl space-y-4 text-center"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-black text-slate-900">取消本次訓練？</h3>
+                <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                  目前已有 {totalCompletedSets} 組完成紀錄尚未儲存，取消後將會清除並停止計時。
+                </p>
+              </div>
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowDiscardConfirm(false)}
+                  className="flex-1 h-11 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
+                >
+                  繼續訓練
+                </button>
+                <button
+                  type="button"
+                  onClick={resetAndDiscardSession}
+                  className="flex-1 h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs cursor-pointer"
+                >
+                  確認取消
+                </button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

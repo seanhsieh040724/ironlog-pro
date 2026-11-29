@@ -59,7 +59,7 @@ app.post("/api/coach", async (req, res) => {
       error:
         status === 400
           ? error.message
-          : "IronLog 教練目前連線繁忙，請確認網路連線並稍候再試。",
+          : "AI 教練目前連線繁忙，請確認網路連線並稍候再試。",
     });
   }
 });

@@ -55,8 +55,8 @@ export const generateDietarySuggestions = async (metrics: BodyMetric, goal: User
 export const normalizeMarkdownBold = (rawText: string): string => {
   if (!rawText) return '';
 
-  const CJK_OR_ASCII_PUNCT = /[！＂＃＄％＆＇（）＊＋，－．／：；＜＝＞？＠［＼］＾＿｀｛｜｝～、。「」『』【】《》〈〉—…!-/:-@[-`{-~]/;
-  const NON_SPACE_NON_PUNCT = /[^\s！＂＃＄％＆＇（）＊＋，－．／：；＜＝＞？＠［＼］＾＿｀｛｜｝～、。「」『』【】《》〈〉—…!-/:-@[-`{-~]/;
+  const UNICODE_PUNCT_OR_SYM = /[\p{P}\p{S}]/u;
+  const NON_SPACE_NON_PUNCT = /[^\s\p{P}\p{S}]/u;
 
   // 跳過 fenced code blocks，避免改動程式碼區塊
   const segments = rawText.split(/(```[\s\S]*?```)/g);
@@ -66,29 +66,35 @@ export const normalizeMarkdownBold = (rawText: string): string => {
       return segment
         .split('\n')
         .map((line) => {
-          // 僅處理包含成對 ** 的文字行
           if (!line.includes('**')) return line;
-          return line.replace(/\*\*([^*\n]+?)\*\*/g, (match, inner: string, offset: number, fullLine: string) => {
-            const trimmed = inner.trim();
-            if (!trimmed) return match;
+          // 支援粗體內容包含單一星號（如 4組 * 10次）與各種中英文全形/半形標點
+          return line.replace(
+            /\*\*((?:\*(?!\*)|[^*\n])+?)\*\*/g,
+            (match, inner: string, offset: number, fullLine: string) => {
+              const trimmed = inner.trim();
+              if (!trimmed) return '';
 
-            const prevChar = offset > 0 ? fullLine[offset - 1] : '';
-            const nextChar = offset + match.length < fullLine.length ? fullLine[offset + match.length] : '';
-            const firstInner = trimmed[0];
-            const lastInner = trimmed[trimmed.length - 1];
+              const prevChar = offset > 0 ? fullLine[offset - 1] : '';
+              const nextChar =
+                offset + match.length < fullLine.length
+                  ? fullLine[offset + match.length]
+                  : '';
+              const firstInner = Array.from(trimmed)[0] || '';
+              const lastInner = Array.from(trimmed)[Array.from(trimmed).length - 1] || '';
 
-            const needsLeadingSpace =
-              Boolean(prevChar) &&
-              NON_SPACE_NON_PUNCT.test(prevChar) &&
-              CJK_OR_ASCII_PUNCT.test(firstInner);
+              const needsLeadingSpace =
+                Boolean(prevChar) &&
+                NON_SPACE_NON_PUNCT.test(prevChar) &&
+                UNICODE_PUNCT_OR_SYM.test(firstInner);
 
-            const needsTrailingSpace =
-              Boolean(nextChar) &&
-              CJK_OR_ASCII_PUNCT.test(lastInner) &&
-              NON_SPACE_NON_PUNCT.test(nextChar);
+              const needsTrailingSpace =
+                Boolean(nextChar) &&
+                UNICODE_PUNCT_OR_SYM.test(lastInner) &&
+                NON_SPACE_NON_PUNCT.test(nextChar);
 
-            return `${needsLeadingSpace ? ' ' : ''}**${trimmed}**${needsTrailingSpace ? ' ' : ''}`;
-          });
+              return `${needsLeadingSpace ? ' ' : ''}**${trimmed}**${needsTrailingSpace ? ' ' : ''}`;
+            }
+          );
         })
         .join('\n');
     })
@@ -96,24 +102,121 @@ export const normalizeMarkdownBold = (rawText: string): string => {
 };
 
 /**
- * 解析 IronLog 教練回覆中的結構化課表區塊 (```ironlog-routine ... ```)
- * 並驗證欄位安全後轉為可供「套用至課表」或「開始今日訓練」的 RoutineTemplate 結構
+ * 解析 AI 教練回覆中的課表：
+ * 1. 優先解析結構化區塊 (```yabati-routine 或相容舊版 ```ironlog-routine)
+ * 2. 若 AI 回覆未附結構化區塊但包含明確訓練動作與組數（例如「推系列（Push Day）」文字清單），
+ *    自動解析成可一鍵「套用到今日訓練」或「儲存至課表」的 RoutineTemplate 結構
  */
 export interface ExtractedCoachRoutine {
   cleanText: string;
   routine: Omit<RoutineTemplate, 'id'> | null;
 }
 
+const EXERCISE_KEYWORD_HINT =
+  /臥推|胸推|夾胸|飛鳥|撐體|伏地挺身|俯地挺身|下拉|划船|引體|硬舉|肩推|推舉|側平舉|前平舉|面拉|聳肩|深蹲|腿推|腿伸展|腿後勾|分腿蹲|弓箭步|臀推|提踵|腿外展|腿內收|彎舉|下壓|臂屈伸|捲腹|棒式|抬腿|健腹輪|俄式轉體|登山者|bench|press|squat|deadlift|row|pulldown|curl|plank|fly|raise|dip|pull/i;
+
+const fallbackExtractRoutineFromPlainText = (
+  text: string
+): Omit<RoutineTemplate, 'id'> | null => {
+  if (!text) return null;
+
+  const lines = text.split('\n');
+  let detectedTitle = '';
+  const extractedExercises: RoutineTemplate['exercises'] = [];
+  const seenNames = new Set<string>();
+
+  for (const rawLine of lines) {
+    const cleanLine = rawLine
+      .replace(/\*\*/g, '')
+      .replace(/^[\s#>*\-•·\d.、)）]+/, '')
+      .trim();
+    if (!cleanLine) continue;
+
+    // 偵測課表標題（如「推系列（Push Day）」、「今日上肢訓練課表」）
+    if (
+      !detectedTitle &&
+      cleanLine.length <= 36 &&
+      /推系列|拉系列|腿日|上肢|下肢|全身|課表|訓練日|分化|Push|Pull|Legs|Upper|Lower/i.test(
+        cleanLine
+      ) &&
+      !/\d+\s*組/.test(cleanLine)
+    ) {
+      detectedTitle = cleanLine.replace(/[：:。！!]+$/, '').trim();
+    }
+
+    // 偵測「動作名稱 + 組數 × 次數」行
+    const setsRepsMatch =
+      cleanLine.match(
+        /(\d{1,2})\s*組\s*(?:[×xX*]|每組|各)?\s*(\d{1,2})(?:\s*[-~～至]\s*\d{1,2})?\s*(?:次|下|reps?)/i
+      ) ||
+      cleanLine.match(/(\d{1,2})\s*[×xX]\s*(\d{1,2})(?:\s*[-~～至]\s*\d{1,2})?\s*(?:次|下|reps?)?/i);
+
+    if (!setsRepsMatch) continue;
+
+    const sets = Math.min(10, Math.max(1, Number(setsRepsMatch[1]) || 3));
+    const reps = Math.min(60, Math.max(1, Number(setsRepsMatch[2]) || 10));
+
+    // 取組數描述之前作為動作名稱候選
+    const beforeSpec = cleanLine.slice(0, setsRepsMatch.index || 0);
+    const candidateName = beforeSpec
+      .replace(/[（(][^）)]*[）)]/g, '')
+      .replace(/[：:｜|—–\-•·]+$/g, '')
+      .replace(/^(?:主項|輔助|熱身|動作\s*\d*|第\s*\d+\s*項)\s*[：:.\-–—]?\s*/i, '')
+      .trim();
+
+    if (
+      !candidateName ||
+      candidateName.length < 2 ||
+      candidateName.length > 32 ||
+      /熱身|暖身|伸展|收操|拉筋|組間休息|總計/.test(candidateName) ||
+      !EXERCISE_KEYWORD_HINT.test(candidateName)
+    ) {
+      continue;
+    }
+
+    if (seenNames.has(candidateName)) continue;
+    seenNames.add(candidateName);
+
+    const weightMatch = cleanLine.match(/(\d+(?:\.\d+)?)\s*(?:kg|公斤)/i);
+    const weight = weightMatch
+      ? Math.min(400, Math.max(0, Math.round(Number(weightMatch[1]) * 2) / 2))
+      : 0;
+
+    extractedExercises.push({
+      id: `coach-text-ex-${extractedExercises.length}-${candidateName}`,
+      name: candidateName,
+      muscleGroup: normalizeMuscleGroupToCore(undefined, candidateName),
+      defaultSets: sets,
+      defaultReps: reps,
+      defaultWeight: weight,
+    });
+
+    if (extractedExercises.length >= 8) break;
+  }
+
+  if (extractedExercises.length < 2) {
+    return null;
+  }
+
+  return {
+    name: detectedTitle || 'AI 教練建議課表',
+    exercises: extractedExercises,
+  };
+};
+
 export const extractRoutineFromCoachText = (rawText: string): ExtractedCoachRoutine => {
   if (!rawText) {
     return { cleanText: '', routine: null };
   }
 
-  const blockRegex = /```ironlog-routine\s*([\s\S]*?)```/i;
+  const blockRegex = /```(?:yabati-routine|ironlog-routine)\s*([\s\S]*?)```/i;
   const match = rawText.match(blockRegex);
 
   if (!match || !match[1]) {
-    return { cleanText: rawText, routine: null };
+    return {
+      cleanText: rawText,
+      routine: fallbackExtractRoutineFromPlainText(rawText),
+    };
   }
 
   const cleanText = rawText.replace(blockRegex, '').replace(/\n{3,}/g, '\n\n').trim();
@@ -121,7 +224,7 @@ export const extractRoutineFromCoachText = (rawText: string): ExtractedCoachRout
   try {
     const parsed = JSON.parse(match[1].trim());
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.exercises)) {
-      return { cleanText, routine: null };
+      return { cleanText, routine: fallbackExtractRoutineFromPlainText(cleanText) };
     }
 
     const name =
@@ -145,7 +248,7 @@ export const extractRoutineFromCoachText = (rawText: string): ExtractedCoachRout
         return {
           id: `coach-ex-${index}-${exName}`,
           name: exName,
-          muscleGroup: normalizeMuscleGroupToCore(ex?.muscleGroup),
+          muscleGroup: normalizeMuscleGroupToCore(ex?.muscleGroup, exName),
           defaultSets,
           defaultReps,
           defaultWeight,
@@ -154,7 +257,7 @@ export const extractRoutineFromCoachText = (rawText: string): ExtractedCoachRout
       .filter(Boolean) as RoutineTemplate['exercises'];
 
     if (validExercises.length === 0) {
-      return { cleanText, routine: null };
+      return { cleanText, routine: fallbackExtractRoutineFromPlainText(cleanText) };
     }
 
     return {
@@ -165,7 +268,7 @@ export const extractRoutineFromCoachText = (rawText: string): ExtractedCoachRout
       },
     };
   } catch {
-    return { cleanText, routine: null };
+    return { cleanText, routine: fallbackExtractRoutineFromPlainText(cleanText) };
   }
 };
 
@@ -372,11 +475,11 @@ export const chatWithCoach = async (
       coachTone,
     });
     if (!ok) {
-      return data?.error || "IronLog 教練目前連線繁忙，請確認網路連線並稍候再試。";
+      return data?.error || "AI 教練目前連線繁忙，請確認網路連線並稍候再試。";
     }
-    return data?.text || "IronLog 教練目前連線繁忙，請確認網路連線並稍候再試。";
+    return data?.text || "AI 教練目前連線繁忙，請確認網路連線並稍候再試。";
   } catch (error) {
     console.warn("chatWithCoach fetch error:", error);
-    return "IronLog 教練目前連線繁忙，請確認網路連線並稍候再試。";
+    return "AI 教練目前連線繁忙，請確認網路連線並稍候再試。";
   }
 };
