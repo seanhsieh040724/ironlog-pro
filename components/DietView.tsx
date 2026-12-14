@@ -1,7 +1,8 @@
 import React, { useContext, useMemo, useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { AppContext } from '../App';
 import { BodyMetric, UserGoal, FoodItem } from '../types';
-import { getBMIAnalysis, calculateSuggestedCalories, calculateMacros, calculateMacroPercentages, calculateWaterIntake } from '../utils/fitnessMath';
+import { getBMIAnalysis, calculateSuggestedCalories, calculateMacros, calculateMacroPercentages, calculateWaterIntake, ACTIVITY_LEVEL_OPTIONS } from '../utils/fitnessMath';
 import { 
   Target, Activity, Trash2, Flame, Edit3, CheckCircle2, Save, Beef, Soup, 
   Droplets, GlassWater, Plus, Share2, ScanBarcode, Camera, Sparkles, 
@@ -214,11 +215,12 @@ export const DietView: React.FC = () => {
   );
 
   // 重新計算表單狀態（預設依體重與體態目標自動科學計算，避免不合理的 35/25/40）
+  const metricField = (value?: number) => (value && value > 0 ? String(value) : '');
   const [recalcForm, setRecalcForm] = useState({
-    weight: latest.weight || 75,
-    targetWeight: globalGoal.targetWeight || latest.weight || 75,
-    height: latest.height || 178,
-    age: latest.age || 26,
+    weight: metricField(latest.weight),
+    targetWeight: metricField(globalGoal.targetWeight || latest.weight),
+    height: metricField(latest.height),
+    age: metricField(latest.age),
     gender: latest.gender || 'male',
     goalType: globalGoal.type || 'maintain',
     activityLevel: globalGoal.activityLevel || 1.55,
@@ -233,10 +235,10 @@ export const DietView: React.FC = () => {
       globalGoal.proteinRatio && globalGoal.carbRatio && globalGoal.fatRatio
     );
     setRecalcForm({
-      weight: latest.weight || 75,
-      targetWeight: globalGoal.targetWeight || latest.weight || 75,
-      height: latest.height || 178,
-      age: latest.age || 26,
+      weight: metricField(latest.weight),
+      targetWeight: metricField(globalGoal.targetWeight || latest.weight),
+      height: metricField(latest.height),
+      age: metricField(latest.age),
       gender: latest.gender || 'male',
       goalType: globalGoal.type || 'maintain',
       activityLevel: globalGoal.activityLevel || 1.55,
@@ -322,13 +324,10 @@ export const DietView: React.FC = () => {
 
   // 目標熱量 (TDEE / 每日目標 — 與「我的」設定共用同一計算公式)
   const targetCalories = useMemo(() => {
-    const w = latest.weight > 0 ? latest.weight : 75;
-    const h = latest.height > 0 ? latest.height : 178;
-    const a = latest.age > 0 ? latest.age : 26;
     const cal = calculateSuggestedCalories(
-      w,
-      h,
-      a,
+      latest.weight,
+      latest.height,
+      latest.age,
       latest.gender,
       globalGoal.type,
       globalGoal.activityLevel,
@@ -391,11 +390,19 @@ export const DietView: React.FC = () => {
 
   // 處理重新計算儲存
   const handleSaveRecalculation = () => {
+    const weight = Number(recalcForm.weight);
+    const targetWeight = Number(recalcForm.targetWeight);
+    const height = Number(recalcForm.height);
+    const age = Number(recalcForm.age);
+    if (!(weight > 0) || !(targetWeight > 0) || !(height > 0) || !(age > 0)) {
+      showToast('請填寫體重、目標體重、身高和年齡');
+      return;
+    }
     const shouldUseCustom = entitlement.isPro && !recalcForm.useAutoMacros;
     const updatedGoal: UserGoal = {
       ...globalGoal,
       type: recalcForm.goalType as any,
-      targetWeight: Number(recalcForm.targetWeight) || Number(recalcForm.weight) || 75,
+      targetWeight,
       activityLevel: recalcForm.activityLevel as any,
       proteinRatio: shouldUseCustom ? recalcForm.proteinRatio : undefined,
       carbRatio: shouldUseCustom ? recalcForm.carbRatio : undefined,
@@ -408,9 +415,9 @@ export const DietView: React.FC = () => {
       ...latest,
       id: latest.id || crypto.randomUUID(),
       date: Date.now(),
-      weight: Number(recalcForm.weight),
-      height: Number(recalcForm.height),
-      age: Number(recalcForm.age),
+      weight,
+      height,
+      age,
       gender: recalcForm.gender as any
     };
     const newMetrics = [updatedMetric, ...bodyMetrics.filter(m => m.id !== latest.id)];
@@ -1407,21 +1414,10 @@ export const DietView: React.FC = () => {
       </AnimatePresence>
 
       {/* Modal 1: 重新計算 TDEE & 每日熱量與三大營養素目標 */}
-      <AnimatePresence>
-        {showRecalcModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-[1000] flex items-center justify-center p-4 backdrop-blur-sm"
-          >
-            <motion.div
-              initial={{ scale: 0.95, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 15 }}
-              className="bg-white rounded-[32px] p-6 max-w-sm w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar"
-            >
-              <div className="flex justify-between items-center">
+      {showRecalcModal && createPortal(
+        <div className="fixed inset-0 z-[2000] bg-black/60 flex justify-center">
+          <div className="bg-white w-full max-w-md h-[100dvh] shadow-2xl flex flex-col">
+              <div className="flex justify-between items-center shrink-0 px-5 pt-[max(16px,env(safe-area-inset-top))] pb-3">
                 <div className="flex items-center gap-2">
                   <IosIcon from="#FF9F0A" to="#FF3B30" className="w-8 h-8 rounded-[10px]">
                     <Flame className="w-4 h-4" />
@@ -1436,7 +1432,7 @@ export const DietView: React.FC = () => {
                 </button>
               </div>
 
-              <div className="space-y-3.5 text-xs font-bold text-slate-700">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 space-y-3.5 text-xs font-bold text-slate-700">
                 {/* 性別 */}
                 <div>
                   <label className="block text-[11px] text-slate-500 mb-1">生理性別</label>
@@ -1472,39 +1468,39 @@ export const DietView: React.FC = () => {
                     <div>
                       <label className="block text-[10px] text-slate-500 mb-1">目前體重 (KG)</label>
                       <input
-                        type="number"
-                        step="0.1"
+                        type="text"
+                        inputMode="decimal"
                         value={recalcForm.weight}
-                        onChange={(e) => setRecalcForm({ ...recalcForm, weight: Number(e.target.value) })}
+                        onChange={(e) => setRecalcForm({ ...recalcForm, weight: e.target.value })}
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 font-bold text-center text-slate-900 outline-none focus:border-black"
                       />
                     </div>
                     <div>
                       <label className="block text-[10px] text-[#82CC00] font-black mb-1">目標體重 (KG)</label>
                       <input
-                        type="number"
-                        step="0.1"
+                        type="text"
+                        inputMode="decimal"
                         value={recalcForm.targetWeight}
-                        onChange={(e) => setRecalcForm({ ...recalcForm, targetWeight: Number(e.target.value) })}
+                        onChange={(e) => setRecalcForm({ ...recalcForm, targetWeight: e.target.value })}
                         className="w-full bg-[#CCFF00]/10 border border-[#82CC00]/50 rounded-xl p-2.5 font-black text-center text-slate-900 outline-none focus:border-black"
                       />
                     </div>
                   </div>
 
                   {/* 體重差距動態提示 */}
-                  {recalcForm.weight > 0 && recalcForm.targetWeight > 0 && (
+                  {Number(recalcForm.weight) > 0 && Number(recalcForm.targetWeight) > 0 && (
                     <div className="mt-1.5 text-center">
                       <span className={`inline-block text-[10px] font-black px-2.5 py-0.5 rounded-full ${
-                        recalcForm.targetWeight < recalcForm.weight 
+                        Number(recalcForm.targetWeight) < Number(recalcForm.weight)
                           ? 'bg-sky-100 text-sky-700' 
-                          : recalcForm.targetWeight > recalcForm.weight
+                          : Number(recalcForm.targetWeight) > Number(recalcForm.weight)
                             ? 'bg-amber-100 text-amber-700'
                             : 'bg-slate-100 text-slate-600'
                       }`}>
-                        {recalcForm.targetWeight < recalcForm.weight
-                          ? `目標減重 ${(recalcForm.weight - recalcForm.targetWeight).toFixed(1)} KG`
-                          : recalcForm.targetWeight > recalcForm.weight
-                            ? `目標增重 ${(recalcForm.targetWeight - recalcForm.weight).toFixed(1)} KG`
+                        {Number(recalcForm.targetWeight) < Number(recalcForm.weight)
+                          ? `目標減重 ${(Number(recalcForm.weight) - Number(recalcForm.targetWeight)).toFixed(1)} KG`
+                          : Number(recalcForm.targetWeight) > Number(recalcForm.weight)
+                            ? `目標增重 ${(Number(recalcForm.targetWeight) - Number(recalcForm.weight)).toFixed(1)} KG`
                             : '維持當前體重'}
                       </span>
                     </div>
@@ -1516,18 +1512,20 @@ export const DietView: React.FC = () => {
                   <div>
                     <label className="block text-[10px] text-slate-500 mb-1">身高 (CM)</label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
                       value={recalcForm.height}
-                      onChange={(e) => setRecalcForm({ ...recalcForm, height: Number(e.target.value) })}
+                      onChange={(e) => setRecalcForm({ ...recalcForm, height: e.target.value })}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 font-bold text-center text-slate-900 outline-none focus:border-black"
                     />
                   </div>
                   <div>
                     <label className="block text-[10px] text-slate-500 mb-1">年齡 (歲)</label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
                       value={recalcForm.age}
-                      onChange={(e) => setRecalcForm({ ...recalcForm, age: Number(e.target.value) })}
+                      onChange={(e) => setRecalcForm({ ...recalcForm, age: e.target.value })}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 font-bold text-center text-slate-900 outline-none focus:border-black"
                     />
                   </div>
@@ -1562,12 +1560,7 @@ export const DietView: React.FC = () => {
                 <div>
                   <label className="block text-[11px] text-slate-500 mb-1">日常活動量係數</label>
                   <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      { label: '久坐 (1.2)', val: 1.2 },
-                      { label: '輕度 (1.375)', val: 1.375 },
-                      { label: '中度 (1.55)', val: 1.55 },
-                      { label: '高度 (1.725)', val: 1.725 },
-                    ].map(act => (
+                    {ACTIVITY_LEVEL_OPTIONS.map(act => (
                       <button
                         key={act.val}
                         type="button"
@@ -1578,7 +1571,7 @@ export const DietView: React.FC = () => {
                             : 'bg-slate-50 text-slate-700 border-slate-200'
                         }`}
                       >
-                        {act.label}
+                        {act.title} ({act.val})
                       </button>
                     ))}
                   </div>
@@ -1667,17 +1660,24 @@ export const DietView: React.FC = () => {
 
                 {/* 即時試算結果預覽卡（熱量、克數與百分比 100% 同步一致） */}
                 {(() => {
-                  const previewCal = calculateSuggestedCalories(
-                    Number(recalcForm.weight) || 75,
-                    Number(recalcForm.height) || 178,
-                    Number(recalcForm.age) || 26,
-                    recalcForm.gender as any,
-                    recalcForm.goalType as any,
-                    recalcForm.activityLevel || 1.55
-                  );
+                  const previewWeight = Number(recalcForm.weight);
+                  const previewHeight = Number(recalcForm.height);
+                  const previewAge = Number(recalcForm.age);
+                  const previewReady = previewWeight > 0 && previewHeight > 0 && previewAge > 0;
+                  const previewCal = previewReady
+                    ? calculateSuggestedCalories(
+                        previewWeight,
+                        previewHeight,
+                        previewAge,
+                        recalcForm.gender as any,
+                        recalcForm.goalType as any,
+                        recalcForm.activityLevel || 1.55,
+                        Number(recalcForm.targetWeight) || undefined
+                      )
+                    : 0;
                   const previewMacros = calculateMacros(
                     previewCal,
-                    Number(recalcForm.weight) || 75,
+                    previewReady ? previewWeight : 0,
                     recalcForm.goalType as any,
                     recalcForm.useAutoMacros
                       ? undefined
@@ -1696,9 +1696,12 @@ export const DietView: React.FC = () => {
                     <div className="bg-[#CCFF00]/15 p-3.5 rounded-2xl border border-[#82CC00]/30 space-y-2 text-center">
                       <span className="text-[10px] font-bold text-slate-600 block">即時試算每日目標</span>
                       <span className="text-xl font-black text-slate-900 block tabular-nums">
-                        {previewCal} <span className="text-xs font-bold text-slate-600">kcal / 日</span>
+                        {previewReady ? previewCal : '—'} <span className="text-xs font-bold text-slate-600">kcal / 日</span>
                       </span>
-                      <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-black/8 text-[10px]">
+                      {!previewReady && (
+                        <span className="text-[11px] text-slate-500 block">填完體重、身高和年齡後才會計算</span>
+                      )}
+                      {previewReady && <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-black/8 text-[10px]">
                         <div className="bg-white/80 rounded-xl py-1.5 px-1">
                           <span className="text-slate-500 block font-bold">蛋白質</span>
                           <span className="text-slate-900 font-black tabular-nums">{previewMacros.protein}g</span>
@@ -1714,32 +1717,32 @@ export const DietView: React.FC = () => {
                           <span className="text-slate-900 font-black tabular-nums">{previewMacros.fats}g</span>
                           <span className="text-slate-500 block tabular-nums">{previewPct.fats}%</span>
                         </div>
-                      </div>
+                      </div>}
                     </div>
                   );
                 })()}
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="shrink-0 flex gap-2 px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] border-t border-black/5 bg-white">
                 <button
                   type="button"
                   onClick={() => setShowRecalcModal(false)}
-                  className="flex-1 py-3 bg-slate-100 text-slate-700 rounded-2xl font-bold text-xs"
+                  className="flex-1 py-3.5 bg-slate-100 text-slate-700 rounded-2xl font-bold text-xs"
                 >
                   取消
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveRecalculation}
-                  className="flex-1 py-3 bg-[#CCFF00] text-black font-black rounded-2xl text-xs hover:bg-[#b8e600] shadow-md"
+                  className="flex-1 py-3.5 bg-[#CCFF00] text-black font-black rounded-2xl text-xs hover:bg-[#b8e600] shadow-md"
                 >
                   儲存並更新
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* Modal 2: 手動新增食物攝取 */}
       <AnimatePresence>

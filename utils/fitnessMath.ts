@@ -109,16 +109,12 @@ export const calculateSuggestedCalories = (
     }
   }
 
-  // 未指定週數時，依目標類型與體重差距微調（避免目標體重完全無作用）
+  // 沒有指定週數時，調整量跟畫面上的選項一致：減脂 -500、增肌 +300、維持不變。
   if (goal === 'cut') {
-    const diff = targetWeight && weight > targetWeight ? weight - targetWeight : 5;
-    const deficit = diff <= 3 ? 350 : 500;
-    return Math.max(minSafeCalories, Math.round(tdee - deficit));
+    return Math.max(minSafeCalories, Math.round(tdee - 500));
   }
   if (goal === 'bulk') {
-    const diff = targetWeight && targetWeight > weight ? targetWeight - weight : 4;
-    const surplus = diff <= 3 ? 250 : 300;
-    return Math.round(tdee + surplus);
+    return Math.round(tdee + 300);
   }
   return Math.round(tdee);
 };
