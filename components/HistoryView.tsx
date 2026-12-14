@@ -39,10 +39,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
     return days.map(day => {
       const daySessions = history.filter(s => isSameDay(new Date(s.startTime), day));
       let dayMinutes = 0;
+      let dayVolume = 0;
       daySessions.forEach(s => {
         const beginTime = s.timerStartedAt || s.startTime;
         const doneTime = s.endTime || s.startTime;
         dayMinutes += Math.max(0, Math.round((doneTime - beginTime) / 60000));
+        s.exercises.forEach(ex => {
+          ex.sets.forEach(set => {
+            if (set.completed) dayVolume += (set.weight || 0) * (set.reps || 0);
+          });
+        });
       });
 
       const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
@@ -52,6 +58,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
         name: dayNames[dayIndex],
         date: format(day, 'MM/dd'),
         minutes: dayMinutes,
+        volume: dayVolume,
         isCurrent: isSameDay(day, new Date()),
         isToday: isSameDay(day, selectedDate)
       };
@@ -191,8 +198,38 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
     };
   }, [history, analysisPeriod]);
 
+  const weekVolumeTotal = weeklyActivityData.reduce((sum, day) => sum + day.volume, 0);
+  const trainedDays = weeklyActivityData.filter(day => day.volume > 0).length;
+  const averageVolume = trainedDays > 0 ? Math.round(weekVolumeTotal / 7) : 0;
+  const volumeMax = Math.max(1, ...weeklyActivityData.map(day => day.volume));
+
   return (
     <div className="space-y-10">
+      <div id="daily-average-volume" className="bg-[#F5F5F7] rounded-[28px] p-5 space-y-4 scroll-mt-4">
+        <div>
+          <div className="text-sm font-bold text-stone-500">每日平均訓練量</div>
+          <div className="text-[40px] font-black tracking-tight text-black leading-none mt-2 tabular-nums">{averageVolume.toLocaleString()}<span className="text-lg ml-1">kg</span></div>
+          <div className="text-xs text-stone-500 mt-2">
+            {format(chartWeekStart, 'yyyy年M月d日')} – {format(endOfWeek(chartWeekStart, { weekStartsOn: 1 }), 'M月d日')}
+          </div>
+        </div>
+        <div className="h-28 flex items-end gap-2">
+          {weeklyActivityData.map(day => (
+            <div key={day.date + day.name} className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full">
+              <div
+                className={`w-full rounded-md ${day.volume > 0 ? 'bg-black/80' : 'bg-black/10'}`}
+                style={{ height: `${Math.max(day.volume > 0 ? 10 : 6, (day.volume / volumeMax) * 84)}px` }}
+              />
+              <span className="text-[11px] font-bold text-stone-400">{day.name}</span>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-between pt-1 border-t border-black/5">
+          <span className="text-sm font-bold text-stone-600">總訓練量</span>
+          <span className="text-sm font-black text-black tabular-nums">{Math.round(weekVolumeTotal).toLocaleString()} kg</span>
+        </div>
+      </div>
+
       <div className="space-y-6">
         <div className="flex items-center justify-between px-2">
           <div className="flex items-center gap-3 text-slate-400">

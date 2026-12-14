@@ -93,7 +93,7 @@ export interface Achievement {
   exerciseName?: string;
 }
 
-export type AppTab = 'routines' | 'history' | 'workout' | 'diet' | 'coach' | 'settings' | 'achievements';
+export type AppTab = 'routines' | 'history' | 'workout' | 'diet' | 'community' | 'settings' | 'achievements';
 
 export type SubscriptionStatus = 
   | 'inactive'
@@ -147,6 +147,9 @@ declare global {
           postMessage: (message: any) => void;
         };
         storeKitHandler?: {
+          postMessage: (message: any) => void;
+        };
+        authHandler?: {
           postMessage: (message: any) => void;
         };
       };

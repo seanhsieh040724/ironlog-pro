@@ -158,18 +158,26 @@ const IntegratedWorkoutView: React.FC<IntegratedWorkoutViewProps> = ({
 
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-8 pb-48">
-      <div className="flex items-center gap-4 px-1 sticky top-0 z-[60] bg-white/95 backdrop-blur-xl py-4 border-b border-black/5">
+      <div className="flex items-center gap-3 px-1 sticky top-0 z-[60] bg-white/95 backdrop-blur-xl py-3 border-b border-black/5">
         <button 
           onClick={() => { if (timerStatus === 'running') { setShowLeaveConfirm(true); return; } onClose(); }} 
-          style={{ backgroundColor: '#CCFF00' }} 
-          className="w-11 h-11 rounded-2xl flex items-center justify-center text-black active:scale-90 transition-all shadow-sm border border-black/10"
+          className="w-11 h-11 rounded-2xl flex items-center justify-center text-black active:scale-90 transition-all bg-slate-100 border border-black/5"
+          aria-label="返回課表"
         >
           <ArrowLeft className="w-6 h-6 stroke-[3]" />
         </button>
-        <div className="flex-1 overflow-hidden">
-          <h2 style={{ color: lightTheme.text }} className="text-2xl font-black tracking-tight uppercase leading-tight py-0.5">{routine.name}</h2>
-          <span className="inline-block text-[10px] font-black text-black bg-[#CCFF00] px-2 py-0.5 rounded uppercase tracking-wider mt-0.5">整合訓練模式</span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[11px] font-bold text-slate-500 truncate">{routine.name}</div>
+          <div className="text-xl font-black tabular-nums text-black leading-none mt-0.5">運動時間 {elapsedTime}</div>
         </div>
+        <button
+          type="button"
+          onClick={handleSaveWorkout}
+          style={{ backgroundColor: '#CCFF00', color: '#000000' }}
+          className="h-10 px-4 rounded-xl text-sm font-black border border-black/10 active:scale-95"
+        >
+          完成
+        </button>
       </div>
 
       <div className="space-y-16">
@@ -436,6 +444,8 @@ export const RoutineView: React.FC<{
   const [weeklyDays, setWeeklyDays] = useState<number>(2);
   const [selectedGender, setSelectedGender] = useState<'male' | 'female'>('male');
   const [safetyMode, setSafetyMode] = useState<boolean>(true);
+  const [selectedDayIndex, setSelectedDayIndex] = useState(0);
+  const [planSearch, setPlanSearch] = useState('');
 
   const customRoutines = context?.customRoutines || [];
   const setCustomRoutines = context?.setCustomRoutines || (() => {});
@@ -467,6 +477,21 @@ export const RoutineView: React.FC<{
       : (safetyMode ? femaleSafe : femaleFree);
     return systems[weeklyDays] || systems[2];
   }, [selectedGender, safetyMode, weeklyDays]);
+
+  const activePlanDay = currentWeeklySystem.days[Math.min(selectedDayIndex, currentWeeklySystem.days.length - 1)] || currentWeeklySystem.days[0];
+  const planQuery = planSearch.trim().toLowerCase();
+  const visiblePlanExercises = activePlanDay
+    ? activePlanDay.exercises.filter(ex => (
+      !planQuery
+      || ex.name.toLowerCase().includes(planQuery)
+      || activePlanDay.name.toLowerCase().includes(planQuery)
+    ))
+    : [];
+  const visibleCustomRoutines = customRoutines.filter(routine => (
+    !planQuery
+    || routine.name.toLowerCase().includes(planQuery)
+    || routine.exercises.some(ex => ex.name.toLowerCase().includes(planQuery))
+  ));
 
   const createRoutine = () => {
     if (!newRoutineName.trim()) return;
@@ -935,13 +960,17 @@ export const RoutineView: React.FC<{
   return (
     <div className="space-y-6 pb-40 px-1">
       {/* 頂部標題區 - 依據 IMG_9161.PNG 設計 */}
-      <div className="pt-2 space-y-1.5">
-        <h1 className="text-[28px] sm:text-3xl font-black tracking-tight text-black">
-          新人專屬訓練計畫
-        </h1>
-        <p className="text-[14px] text-stone-500 font-medium">
-          依每週可訓練日數，自動配對最適合的新手分化
-        </p>
+      <div className="pt-2 space-y-3">
+        <h1 className="text-[28px] sm:text-3xl font-black tracking-tight text-black">課表</h1>
+        <div className="flex items-center gap-3 bg-[#F5F5F7] rounded-2xl px-4 h-12">
+          <Search className="w-4 h-4 text-stone-400 shrink-0" />
+          <input
+            value={planSearch}
+            onChange={event => setPlanSearch(event.target.value)}
+            placeholder="搜尋課表或動作"
+            className="bg-transparent w-full text-sm font-bold outline-none placeholder:text-stone-400"
+          />
+        </div>
       </div>
 
       {/* 每週訓練日數選擇器卡片 */}
@@ -1028,80 +1057,76 @@ export const RoutineView: React.FC<{
         </button>
       </div>
 
-      {/* 各訓練日卡片清單 (完全對應 IMG_9161.PNG 的白色圓角大卡片與動作列表) */}
-      <div className="space-y-5">
-        {currentWeeklySystem.days.map((routineDay, dIdx) => (
-          <div 
-            key={routineDay.id}
-            className="bg-white rounded-[28px] p-5 sm:p-6 border border-black/5 shadow-sm space-y-4 transition-all"
-          >
-            {/* 卡片頂部 Header：圓圈編號 + Day名稱/副標 + 約45分鐘與箭頭 */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3.5 flex-1 min-w-0">
-                {/* 序號徽章 */}
-                <div className="w-10 h-10 rounded-2xl bg-[#CCFF00] text-black font-black text-lg flex items-center justify-center shrink-0 border border-black/10 shadow-xs">
-                  {dIdx + 1}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-[16px] sm:text-[17px] font-black text-black leading-snug">
-                    {routineDay.name}
-                  </h3>
-                  <p className="text-[12px] font-bold text-stone-500 mt-0.5 leading-snug">
-                    {routineDay.subTitle || `第 ${dIdx + 1} 天訓練`}
-                  </p>
-                </div>
-              </div>
-
-              {/* 時間預估標籤與進入箭頭 */}
+      {/* 一次只看一天：上方選日，下面是該日動作，底部一顆開始 */}
+      <div className="space-y-4">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          {currentWeeklySystem.days.map((routineDay, dIdx) => {
+            const selected = activePlanDay?.id === routineDay.id;
+            return (
               <button
-                onClick={() => handleEnterIntegratedMode(routineDay)}
-                className="flex items-center gap-1 text-[12px] font-bold text-stone-500 hover:text-black transition-colors pl-2 shrink-0 group"
+                key={routineDay.id}
+                type="button"
+                onClick={() => setSelectedDayIndex(dIdx)}
+                className={`shrink-0 h-11 px-4 rounded-2xl text-sm font-black border transition-all ${
+                  selected
+                    ? 'bg-[#CCFF00] text-black border-black'
+                    : 'bg-white text-stone-700 border-black/10'
+                }`}
               >
-                <span>⏱️ 約 {routineDay.durationMinutes || 45} 分鐘</span>
-                <ChevronRight className="w-4 h-4 stroke-[2.5] text-stone-400 group-hover:text-black group-hover:translate-x-0.5 transition-transform" />
+                第{dIdx + 1}天
+              </button>
+            );
+          })}
+        </div>
+
+        {activePlanDay && (
+          <div className="bg-white rounded-[28px] p-4 border border-black/5 shadow-sm space-y-3">
+            <div className="flex items-start justify-between gap-3 px-1">
+              <div className="min-w-0">
+                <h3 className="text-[17px] font-black text-black leading-snug">{activePlanDay.name}</h3>
+                <p className="text-[12px] font-bold text-stone-500 mt-0.5">
+                  {activePlanDay.subTitle || '今天的訓練'} · 約 {activePlanDay.durationMinutes || 45} 分鐘
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewRoutine(activePlanDay)}
+                className="text-xs font-black text-stone-500 shrink-0"
+              >
+                詳情
               </button>
             </div>
 
-            {/* 動作項目垂直清單 (維持原有動作與組數) */}
-            <div className="divide-y divide-black/[0.04] pt-1">
-              {routineDay.exercises.map((ex) => (
-                <div key={ex.id} className="py-3 flex items-center gap-3.5 first:pt-1 last:pb-1">
-                  {/* 動作 GIF / 圖示 */}
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-slate-50 border border-black/5 shrink-0 flex items-center justify-center">
+            <div className="divide-y divide-black/[0.04]">
+              {visiblePlanExercises.length === 0 && (
+                <p className="py-4 text-sm font-bold text-stone-400">找不到符合的動作</p>
+              )}
+              {visiblePlanExercises.map((ex) => (
+                <div key={ex.id} className="py-3 flex items-center gap-3">
+                  <div className="w-14 h-14 rounded-2xl overflow-hidden bg-slate-50 border border-black/5 shrink-0 flex items-center justify-center">
                     <ExerciseSmallGif name={ex.name} />
                   </div>
-
-                  {/* 動作名稱與組數次數 */}
                   <div className="flex-1 min-w-0">
-                    <h4 className="text-[16px] font-black text-black leading-snug truncate">
-                      {ex.name}
-                    </h4>
-                    <p className="text-[13px] font-bold text-stone-500 mt-1">
-                      {ex.defaultSets} 組 x {ex.defaultReps === 1 ? '力竭' : `${ex.defaultReps} 次`}
+                    <h4 className="text-[16px] font-black text-black leading-snug truncate">{ex.name}</h4>
+                    <p className="text-[13px] font-bold text-stone-500 mt-0.5">
+                      {ex.defaultSets} 組
                     </p>
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* 卡片底部操作按鈕 */}
-            <div className="pt-2 flex items-center gap-2.5">
-              <button
-                onClick={() => handleEnterIntegratedMode(routineDay)}
-                style={{ backgroundColor: '#CCFF00', color: '#000000' }}
-                className="flex-1 font-black py-3 px-4 rounded-xl text-[14px] uppercase active:scale-95 transition-all shadow-xs border border-black/10 flex items-center justify-center gap-2"
-              >
-                <Play className="w-4 h-4 fill-current" /> 開始訓練
-              </button>
-              <button
-                onClick={() => setPreviewRoutine(routineDay)}
-                className="px-4 py-3 bg-slate-100 hover:bg-slate-200 active:scale-95 text-black font-black rounded-xl text-[13px] transition-all border border-black/5"
-              >
-                查看詳情
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => handleEnterIntegratedMode(activePlanDay)}
+              style={{ backgroundColor: '#CCFF00', color: '#000000' }}
+              className="w-full h-12 font-black rounded-2xl text-[15px] active:scale-[0.98] transition-all border border-black/10 flex items-center justify-center gap-2"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              開始第{currentWeeklySystem.days.findIndex(day => day.id === activePlanDay.id) + 1}天
+            </button>
           </div>
-        ))}
+        )}
       </div>
 
       {/* 自訂課表專區 */}
@@ -1158,9 +1183,9 @@ export const RoutineView: React.FC<{
           )}
         </AnimatePresence>
 
-        {customRoutines.length > 0 && (
+        {visibleCustomRoutines.length > 0 && (
           <div className="space-y-3">
-            {customRoutines.map(r => (
+            {visibleCustomRoutines.map(r => (
               <button key={r.id} onClick={() => setPreviewRoutine(r)} style={{ backgroundColor: lightTheme.card }} className="w-full rounded-[24px] p-5 border border-black/5 active:scale-[0.98] transition-all flex justify-between items-center text-left group shadow-xs">
                 <div>
                   <h4 style={{ color: lightTheme.text }} className="text-[17px] font-black uppercase tracking-tight leading-tight py-0.5">{r.name}</h4>

@@ -1,6 +1,8 @@
 import Foundation
 import WebKit
 import Security
+import UIKit
+import AuthenticationServices
 
 /**
  * WebViewBridge
@@ -225,5 +227,81 @@ public final class WebViewBridge: NSObject, WKScriptMessageHandler {
             payload["requestId"] = requestId
         }
         sendCallbackToJS(payload: payload)
+    }
+}
+
+/**
+ * 社群登入：跟其他 iOS App 一樣把使用者送進 LINE、Google，
+ * Apple 則先跳出系統的 Sign in with Apple。
+ */
+@MainActor
+public final class AuthBridge: NSObject, WKScriptMessageHandler, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    public static let shared = AuthBridge()
+    public weak var webView: WKWebView?
+    private var appleController: ASAuthorizationController?
+
+    public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "authHandler",
+              let body = message.body as? [String: Any],
+              let provider = body["provider"] as? String else { return }
+
+        switch provider {
+        case "line":
+            openFirst(["line://", "https://line.me/R/"], store: "https://apps.apple.com/app/line/id443904275")
+        case "google":
+            openFirst(["google://", "https://accounts.google.com/signin"], store: "https://apps.apple.com/app/google/id284815942")
+        case "apple":
+            startAppleSignIn()
+        default:
+            break
+        }
+    }
+
+    private func openFirst(_ candidates: [String], store: String) {
+        for raw in candidates {
+            guard let url = URL(string: raw) else { continue }
+            let isWeb = url.scheme == "https" || url.scheme == "http"
+            if isWeb || UIApplication.shared.canOpenURL(url) {
+                UIApplication.shared.open(url)
+                return
+            }
+        }
+        if let storeURL = URL(string: store) {
+            UIApplication.shared.open(storeURL)
+        }
+    }
+
+    private func startAppleSignIn() {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.requestedScopes = [.fullName, .email]
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        appleController = controller
+        controller.performRequests()
+    }
+
+    public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        if let window = webView?.window {
+            return window
+        }
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }
+        return scene ?? UIWindow()
+    }
+
+    public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+    }
+
+    public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == ASAuthorizationError.errorDomain && nsError.code == ASAuthorizationError.canceled.rawValue {
+            return
+        }
+        if let url = URL(string: "https://appleid.apple.com/sign-in") {
+            UIApplication.shared.open(url)
+        }
     }
 }

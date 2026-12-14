@@ -117,6 +117,10 @@ struct IronLogWebViewContainer: UIViewRepresentable {
         let notificationManager = NotificationManager.shared
         UNUserNotificationCenter.current().delegate = notificationManager
         contentController.add(notificationManager, name: "notificationHandler")
+
+        // 2b. 社群登入：LINE / Google 會跳到對應 App，Apple 跳出系統登入
+        let authBridge = AuthBridge.shared
+        contentController.add(authBridge, name: "authHandler")
         
         // 3. WebKit 偏好設定
         let config = WKWebViewConfiguration()
@@ -141,6 +145,7 @@ struct IronLogWebViewContainer: UIViewRepresentable {
         
         // 傳遞 webView 參考給 bridge 以便 evaluateJavaScript
         storeKitBridge.webView = webView
+        authBridge.webView = webView
         
         // 載入頁面
         let request = URLRequest(url: url)

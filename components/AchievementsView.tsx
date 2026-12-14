@@ -2,8 +2,7 @@ import React, { useState, useMemo, useContext, useEffect } from 'react';
 import { AppContext } from '../App';
 import { 
   ArrowLeft, Search, X, Trophy, Swords, Zap, Check, ChevronRight, 
-  Sparkles, Dumbbell, Layers, Target, CheckCircle2,
-  Calendar, Flame, Shield, ArrowUpRight
+  Sparkles, CheckCircle2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -42,34 +41,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
     return calculateUserLevel(history, unlockedList);
   }, [history, unlockedList]);
 
-  // 3. 戰鬥核心統計數據 (量化訓練歷程)
-  const playerStats = useMemo(() => {
-    let totalVolume = 0;
-    let totalSets = 0;
-    const activeDates = new Set<string>();
-
-    history.forEach(session => {
-      activeDates.add(new Date(session.startTime).toDateString());
-      session.exercises?.forEach(e => {
-        e.sets?.forEach(s => {
-          if (s.completed) {
-            totalSets += 1;
-            totalVolume += (s.weight || 0) * (s.reps || 0);
-          }
-        });
-      });
-    });
-
-    return {
-      totalVolume,
-      totalVolumeTons: (totalVolume / 1000).toFixed(1),
-      totalSets,
-      totalWorkouts: history.length,
-      activeDays: activeDates.size,
-    };
-  }, [history]);
-
-  // 4. 升級動畫機制 (僅在實際等級提升時觸發，避免重整重複彈出，無音訊干擾)
+  // 升級動畫機制 (僅在實際等級提升時觸發，避免重整重複彈出，無音訊干擾)
   const [levelUpData, setLevelUpData] = useState<{
     oldLevel: number;
     newLevel: number;
@@ -132,7 +104,10 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
   }, [progressList, selectedCategory, selectedStatus, searchQuery]);
 
   return (
-    <div className="-mx-4 sm:-mx-5 -mt-3 pt-4 px-4 sm:px-5 min-h-[100dvh] bg-[#070709] space-y-5 pb-28 text-slate-100 overflow-x-hidden selection:bg-[#CCFF00] selection:text-black rounded-t-[28px]">
+    <div
+      className="-mx-4 sm:-mx-5 -mt-3 pt-4 px-4 sm:px-5 min-h-[100dvh] bg-white space-y-5 pb-28 text-slate-900 overflow-x-hidden selection:bg-[#CCFF00] selection:text-black rounded-t-[28px]"
+      style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang TC", sans-serif' }}
+    >
       
       {/* ─────────────────────────────────────────────────────────
           I. 頂部導航列 (Top Bar Contract: 返回、簡練標題、已解鎖計數)
@@ -142,14 +117,14 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
           {onBack && (
             <button 
               onClick={onBack}
-              className="w-11 h-11 rounded-2xl bg-[#131418] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-[#1c1d24] active:scale-95 transition-all shadow-sm"
+              className="w-11 h-11 rounded-2xl bg-[#F5F5F7] border border-black/5 flex items-center justify-center text-slate-700 active:scale-95"
               aria-label="返回上一頁"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
           )}
           <div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-black flex items-center gap-2">
               <span>等級與成就殿堂</span>
             </h1>
             <p className="text-xs text-slate-400 font-medium mt-0.5">
@@ -158,32 +133,32 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-[#121317] border border-white/10 rounded-2xl shadow-inner shrink-0">
-          <Trophy className="w-4 h-4 text-[#CCFF00]" />
-          <span className="text-xs font-black text-white tabular-nums">
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-[#F5F5F7] border border-black/5 rounded-2xl shrink-0">
+          <Trophy className="w-4 h-4 text-black" />
+          <span className="text-xs font-black text-black tabular-nums">
             {unlockedList.length} <span className="text-slate-500 font-medium">/ {progressList.length}</span>
           </span>
         </div>
       </div>
 
       {/* 經驗值與等級規則說明卡片 */}
-      <div className="bg-[#121318] border border-white/10 rounded-2xl p-4 space-y-2">
-        <div className="flex items-center gap-2 text-xs font-black text-[#CCFF00]">
-          <Zap className="w-4 h-4 fill-[#CCFF00]" />
+      <div className="bg-[#F5F5F7] rounded-2xl p-4 space-y-2">
+        <div className="flex items-center gap-2 text-xs font-black text-black">
+          <Zap className="w-4 h-4" />
           <span>等級與經驗值（XP）計算方式</span>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="bg-white/5 rounded-xl py-2 px-1.5">
-            <div className="text-xs font-black text-white">+50 XP</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">每場完成訓練</div>
+          <div className="bg-white rounded-xl py-2 px-1.5">
+            <div className="text-xs font-black text-black">+50 XP</div>
+            <div className="text-[10px] text-slate-500 mt-0.5">每場完成訓練</div>
           </div>
-          <div className="bg-white/5 rounded-xl py-2 px-1.5">
-            <div className="text-xs font-black text-white">+2 XP</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">每組完成動作</div>
+          <div className="bg-white rounded-xl py-2 px-1.5">
+            <div className="text-xs font-black text-black">+2 XP</div>
+            <div className="text-[10px] text-slate-500 mt-0.5">每組完成動作</div>
           </div>
-          <div className="bg-white/5 rounded-xl py-2 px-1.5">
-            <div className="text-xs font-black text-white">額外 XP</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">解鎖成就勳章</div>
+          <div className="bg-white rounded-xl py-2 px-1.5">
+            <div className="text-xs font-black text-black">額外 XP</div>
+            <div className="text-[10px] text-slate-500 mt-0.5">解鎖成就勳章</div>
           </div>
         </div>
       </div>
@@ -191,123 +166,23 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
       {/* ─────────────────────────────────────────────────────────
           II. 玩家等級主視覺面板 (Hero Warrior Progression Panel)
          ───────────────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden bg-gradient-to-b from-[#15161c] via-[#101115] to-[#0a0a0d] text-white rounded-[32px] p-6 shadow-2xl border border-white/15">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-[#CCFF00]/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-emerald-950/20 rounded-full blur-3xl pointer-events-none" />
-        
-        <div className="relative z-10 space-y-6">
-          {/* 主視覺核心：超大等級數字 + 專屬鍛造段位徽章 + 稱號 */}
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              {/* 段位專屬實體金屬徽章 */}
-              <RankTierEmblem level={userLevel.level} size="lg" />
-
-              <div className="min-w-0">
-                {/* 大型等級數字 (以數字為主角，乾淨俐落無擠壓) */}
-                <div className="flex items-center gap-2">
-                  <span className="text-4xl sm:text-5xl font-black tracking-tighter text-[#CCFF00] font-mono leading-none drop-shadow-sm">
-                    {userLevel.levelFormatted}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-md bg-[#CCFF00]/15 text-[#CCFF00] border border-[#CCFF00]/30 text-[10px] font-black tracking-wider uppercase font-mono">
-                    {userLevel.badge}
-                  </span>
-                </div>
-
-                {/* 等級稱號 */}
-                <h2 className="text-xl font-black text-white tracking-tight mt-1.5 truncate">
-                  {userLevel.title}
-                </h2>
-                
-                <div className="flex items-center gap-2 text-xs text-slate-400 mt-1 font-medium">
-                  <span className="tabular-nums font-bold text-slate-200">{userLevel.totalXP.toLocaleString()} XP 累積</span>
-                  <span className="text-slate-600">·</span>
-                  <span>達成率 {Math.round((unlockedList.length / progressList.length) * 100)}%</span>
-                </div>
-              </div>
-            </div>
-
-            {/* 下一階級預覽銘牌 (自然層級) */}
-            <div className="text-right shrink-0 bg-[#0d0e12]/90 border border-white/10 rounded-2xl px-3 py-2 min-w-[88px] flex flex-col justify-between">
-              <span className="text-[9px] font-bold text-slate-400 tracking-wider uppercase">
-                NEXT RANK
-              </span>
-              <span className="text-xs font-black text-[#CCFF00] tracking-tight font-mono my-0.5">
-                {userLevel.nextLevelFormatted}
-              </span>
-              <span className="text-[10px] text-slate-300 font-medium truncate max-w-[84px]">
-                {userLevel.nextLevelTitle}
-              </span>
-            </div>
+      <div className="bg-white rounded-[28px] px-1 py-2 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-[44px] leading-none tracking-tight text-black">
+            {userLevel.levelFormatted}
           </div>
-
-          {/* 升級進度能量槽 (Precision XP Progression Bar) */}
-          <div className="space-y-2 bg-[#0c0d10] p-4 rounded-2xl border border-white/5 shadow-inner">
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-400 font-bold">升級進度</span>
-              <span className="text-slate-300 text-xs font-medium">
-                還差 <span className="text-[#CCFF00] font-black tabular-nums font-mono">{userLevel.xpNeededForNext.toLocaleString()}</span> XP
-              </span>
-            </div>
-
-            {/* 精緻金屬邊框能量條 */}
-            <div className="h-2.5 w-full bg-[#181920] rounded-full overflow-hidden p-0.5 border border-white/10 relative">
-              <motion.div 
-                initial={{ width: 0 }}
-                animate={{ width: `${userLevel.levelProgressPercent}%` }}
-                transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-                className="h-full bg-gradient-to-r from-emerald-500 via-[#CCFF00] to-[#bbf000] rounded-full shadow-[0_0_10px_rgba(204,255,0,0.4)]"
-              />
-            </div>
-
-            <div className="flex justify-between text-[11px] text-slate-400 font-mono tabular-nums pt-0.5">
-              <span>{userLevel.currentLevelXP.toLocaleString()} XP</span>
-              <span className="text-[#CCFF00] font-bold">{userLevel.levelProgressPercent}%</span>
-              <span>目標 {userLevel.nextLevelXP.toLocaleString()} XP</span>
-            </div>
-          </div>
-
-          {/* ─────────────────────────────────────────────────────────
-              III. 次要戰力統計數字 (Warrior Combat Stats Strip)
-             ───────────────────────────────────────────────────────── */}
-          <div className="grid grid-cols-3 gap-2.5 pt-1">
-            <div className="bg-[#121318] border border-white/5 rounded-2xl p-2.5 text-center flex flex-col justify-between min-h-[72px]">
-              <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 font-medium">
-                <Layers className="w-3 h-3 text-[#CCFF00]/80" />
-                <span>起重總量</span>
-              </div>
-              <div className="text-base font-black text-white tabular-nums mt-1 font-mono">
-                {playerStats.totalVolumeTons} <span className="text-xs text-[#CCFF00] font-sans font-bold">噸</span>
-              </div>
-            </div>
-
-            <div className="bg-[#121318] border border-white/5 rounded-2xl p-2.5 text-center flex flex-col justify-between min-h-[72px]">
-              <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 font-medium">
-                <Target className="w-3 h-3 text-cyan-400/80" />
-                <span>有效組數</span>
-              </div>
-              <div className="text-base font-black text-white tabular-nums mt-1 font-mono">
-                {playerStats.totalSets} <span className="text-xs text-cyan-400 font-sans font-bold">組</span>
-              </div>
-            </div>
-
-            <div className="bg-[#121318] border border-white/5 rounded-2xl p-2.5 text-center flex flex-col justify-between min-h-[72px]">
-              <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 font-medium">
-                <Flame className="w-3 h-3 text-amber-400/80" />
-                <span>累積戰役</span>
-              </div>
-              <div className="text-base font-black text-white tabular-nums mt-1 font-mono">
-                {playerStats.totalWorkouts} <span className="text-xs text-amber-400 font-sans font-bold">次</span>
-              </div>
-            </div>
+          <div className="text-[22px] text-black mt-2">
+            {userLevel.title}
           </div>
         </div>
+        <RankTierEmblem level={userLevel.level} size="lg" />
       </div>
 
       {/* ─────────────────────────────────────────────────────────
           IV. 戰役懸賞任務面板 (Tactical Bounty Quest Contract)
          ───────────────────────────────────────────────────────── */}
       {nextRecommended && (
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#181611] via-[#12110c] to-[#0c0b08] rounded-[28px] border border-amber-500/30 p-5 shadow-xl">
+        <div className="relative overflow-hidden bg-[#F5F5F7] rounded-[28px] p-5">
           {/* 金色委託背景氛圍 */}
           <div className="absolute top-0 right-0 w-40 h-40 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
 
@@ -330,7 +205,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
             {/* 懸賞互動卡片 */}
             <div 
               onClick={() => setInspectingItem(nextRecommended)}
-              className="flex items-center justify-between p-3.5 bg-black/40 hover:bg-black/60 active:scale-[0.99] rounded-2xl transition-all cursor-pointer border border-white/10"
+              className="flex items-center justify-between p-3.5 bg-white active:scale-[0.99] rounded-2xl cursor-pointer"
             >
               <div className="flex items-center gap-3.5 min-w-0">
                 {/* 懸賞成就的專屬實體徽章 */}
@@ -344,7 +219,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-black text-white truncate">
+                    <h4 className="text-sm font-black text-black truncate">
                       {nextRecommended.definition.title}
                     </h4>
                     <span className="text-[9px] font-bold text-amber-300 px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/30 shrink-0">
@@ -358,7 +233,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
 
                   {/* 懸賞進度條 */}
                   <div className="flex items-center gap-2 mt-2">
-                    <div className="w-28 h-1.5 bg-white/10 rounded-full overflow-hidden">
+                    <div className="w-28 h-1.5 bg-black/10 rounded-full overflow-hidden">
                       <div 
                         className="h-full bg-gradient-to-r from-amber-400 to-[#CCFF00] rounded-full" 
                         style={{ width: `${nextRecommended.progressPercent}%` }}
@@ -387,7 +262,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
          ───────────────────────────────────────────────────────── */}
       <div className="space-y-4 pt-2">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-base font-black text-white flex items-center gap-2">
+          <h3 className="text-base font-black text-black flex items-center gap-2">
             <span>榮譽獎章典藏庫</span>
             <span className="text-xs font-bold text-slate-400 font-mono">({filteredAchievements.length})</span>
           </h3>
@@ -401,7 +276,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="搜尋成就名稱、條件或關鍵字..."
-            className="w-full pl-10 pr-9 py-2.5 bg-[#121317] border border-white/10 rounded-2xl text-xs font-medium text-white placeholder-slate-500 focus:outline-none focus:border-[#CCFF00] transition-colors"
+            className="w-full pl-10 pr-9 py-2.5 bg-[#F5F5F7] border border-black/5 rounded-2xl text-xs font-medium text-black placeholder-slate-400 focus:outline-none focus:border-black/20"
           />
           {searchQuery && (
             <button 
@@ -414,13 +289,13 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
         </div>
 
         {/* 狀態切換按鈕組 (Segmented Controls) */}
-        <div className="grid grid-cols-4 gap-1 p-1 bg-[#121317] rounded-2xl border border-white/5">
+        <div className="grid grid-cols-4 gap-1 p-1 bg-[#F5F5F7] rounded-2xl">
           <button
             onClick={() => setSelectedStatus('all')}
             className={`py-2 text-xs font-bold rounded-xl transition-all ${
               selectedStatus === 'all' 
-                ? 'bg-[#22242c] text-white shadow-sm' 
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-white text-black shadow-sm' 
+                : 'text-slate-500'
             }`}
           >
             全部 ({progressList.length})
@@ -429,8 +304,8 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
             onClick={() => setSelectedStatus('unlocked')}
             className={`py-2 text-xs font-bold rounded-xl transition-all ${
               selectedStatus === 'unlocked' 
-                ? 'bg-[#22242c] text-[#CCFF00] shadow-sm' 
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-white text-black shadow-sm' 
+                : 'text-slate-500'
             }`}
           >
             已解鎖 ({unlockedList.length})
@@ -439,8 +314,8 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
             onClick={() => setSelectedStatus('in_progress')}
             className={`py-2 text-xs font-bold rounded-xl transition-all ${
               selectedStatus === 'in_progress' 
-                ? 'bg-[#22242c] text-amber-300 shadow-sm' 
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-white text-black shadow-sm' 
+                : 'text-slate-500'
             }`}
           >
             進行中 ({inProgressList.length})
@@ -449,8 +324,8 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
             onClick={() => setSelectedStatus('locked')}
             className={`py-2 text-xs font-bold rounded-xl transition-all ${
               selectedStatus === 'locked' 
-                ? 'bg-[#22242c] text-slate-300 shadow-sm' 
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-white text-black shadow-sm' 
+                : 'text-slate-500'
             }`}
           >
             未解鎖 ({lockedList.length})
@@ -464,7 +339,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               selectedCategory === 'all'
                 ? 'bg-[#CCFF00] text-black shadow-sm font-black'
-                : 'bg-[#121317] border border-white/10 text-slate-400 hover:text-white'
+                : 'bg-[#F5F5F7] border border-black/5 text-slate-500'
             }`}
           >
             全部分類
@@ -476,7 +351,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
                 selectedCategory === cat
                   ? 'bg-[#CCFF00] text-black shadow-sm font-black'
-                  : 'bg-[#121317] border border-white/10 text-slate-400 hover:text-white'
+                  : 'bg-[#F5F5F7] border border-black/5 text-slate-500'
               }`}
             >
               {CATEGORY_LABELS[cat]}
@@ -486,9 +361,9 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
 
         {/* 成就列表卡片清單 (具備獨立徽章與清楚層級) */}
         {filteredAchievements.length === 0 ? (
-          <div className="p-10 text-center bg-[#121317] rounded-[28px] border border-white/10 text-slate-400">
-            <Trophy className="w-10 h-10 mx-auto mb-2 text-slate-600 stroke-[1.5]" />
-            <p className="text-sm font-bold text-white">查無符合條件的成就勳章</p>
+          <div className="p-10 text-center bg-[#F5F5F7] rounded-[28px] text-slate-400">
+            <Trophy className="w-10 h-10 mx-auto mb-2 text-slate-400 stroke-[1.5]" />
+            <p className="text-sm font-bold text-black">查無符合條件的成就勳章</p>
             <p className="text-xs text-slate-500 mt-1">請嘗試變更搜尋關鍵字或切換狀態篩選</p>
           </div>
         ) : (
@@ -502,9 +377,9 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
                   key={definition.id}
                   onClick={() => setInspectingItem(item)}
                   className={`p-4 rounded-[26px] border transition-all cursor-pointer flex items-center justify-between min-h-[92px] ${
-                    unlocked 
-                      ? `bg-gradient-to-r ${rarityConfig.bgGradient} ${rarityConfig.borderClass} ${rarityConfig.glowClass}` 
-                      : 'bg-[#111216] border-white/5 opacity-85 hover:opacity-100 hover:border-white/15'
+                    unlocked
+                      ? 'bg-white border-black/8'
+                      : 'bg-[#F5F5F7] border-black/5'
                   }`}
                 >
                   <div className="flex items-center gap-3.5 min-w-0 flex-1 mr-3">
@@ -519,7 +394,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <h4 className={`text-sm font-black truncate ${unlocked ? 'text-white' : 'text-slate-300'}`}>
+                        <h4 className="text-sm font-black truncate text-black">
                           {definition.title}
                         </h4>
                         <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${rarityConfig.badgeBg}`}>
@@ -534,13 +409,13 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
                       {/* 進度顯示條或解鎖完成標記 */}
                       <div className="mt-2">
                         {unlocked ? (
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#CCFF00]">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#3F6212]">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>已解鎖勳章</span>
                           </div>
                         ) : (
                           <div className="flex items-center gap-2">
-                            <div className="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden max-w-[120px]">
+                            <div className="flex-1 h-1.5 bg-black/10 rounded-full overflow-hidden max-w-[120px]">
                               <div 
                                 className="h-full bg-gradient-to-r from-slate-400 to-[#CCFF00] rounded-full" 
                                 style={{ width: `${progressPercent}%` }}
@@ -556,7 +431,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({ onBack }) =>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0 text-slate-400">
-                    <span className="text-xs font-bold text-[#CCFF00] bg-[#CCFF00]/10 px-2 py-1 rounded-xl border border-[#CCFF00]/20 tabular-nums font-mono">
+                    <span className="text-xs font-bold text-[#3F6212] bg-[#CCFF00]/40 px-2 py-1 rounded-xl tabular-nums">
                       +{definition.xp}
                     </span>
                     <ChevronRight className="w-4 h-4 text-slate-500" />
@@ -614,7 +489,7 @@ const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({ item, o
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 20 }}
         transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-        className="w-full max-w-sm bg-gradient-to-b from-[#181920] to-[#0f1014] text-white rounded-[36px] border border-white/20 overflow-hidden shadow-2xl flex flex-col p-6 space-y-5"
+        className="w-full max-w-sm bg-white text-black rounded-[36px] border border-black/10 overflow-hidden shadow-2xl flex flex-col p-6 space-y-5"
       >
         {/* 頂部類別與關閉按鈕 */}
         <div className="flex justify-between items-center">
@@ -630,7 +505,7 @@ const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({ item, o
           </div>
           <button 
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/20 transition-colors"
+            className="w-8 h-8 rounded-full bg-[#F5F5F7] flex items-center justify-center text-slate-700"
             aria-label="關閉"
           >
             <X className="w-4 h-4" />
@@ -648,7 +523,7 @@ const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({ item, o
           />
 
           <div>
-            <h3 className="text-xl font-black text-white">
+            <h3 className="text-xl font-black text-black">
               {definition.title}
             </h3>
             <p className="text-xs text-slate-400 font-bold mt-0.5">
@@ -658,7 +533,7 @@ const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({ item, o
         </div>
 
         {/* 達成條件與進度說明 */}
-        <div className="bg-[#0b0c10] rounded-2xl p-4 border border-white/10 space-y-3">
+        <div className="bg-[#F5F5F7] rounded-2xl p-4 space-y-3">
           <p className="text-xs text-slate-300 leading-relaxed font-medium">
             {definition.description}
           </p>
@@ -666,11 +541,11 @@ const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({ item, o
           <div className="space-y-1.5 pt-1">
             <div className="flex justify-between text-xs font-medium">
               <span className="text-slate-400">達成進度</span>
-              <span className="text-white font-mono tabular-nums">
+              <span className="text-black font-mono tabular-nums">
                 {currentValue} / {targetValue} {definition.unit} ({progressPercent}%)
               </span>
             </div>
-            <div className="h-2 w-full bg-white/10 rounded-full overflow-hidden">
+            <div className="h-2 w-full bg-black/10 rounded-full overflow-hidden">
               <div 
                 className={`h-full rounded-full ${unlocked ? 'bg-[#CCFF00]' : 'bg-gradient-to-r from-slate-400 to-[#CCFF00]'}`}
                 style={{ width: `${progressPercent}%` }}
@@ -745,7 +620,7 @@ const LevelUpCelebrationModal: React.FC<LevelUpCelebrationModalProps> = ({ level
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.85, y: 20 }}
         transition={{ type: 'spring', damping: 20, stiffness: 300 }}
-        className="w-full max-w-sm bg-gradient-to-b from-[#162104] via-[#101408] to-[#080905] text-white rounded-[40px] border-2 border-[#CCFF00] overflow-hidden shadow-[0_0_50px_rgba(204,255,0,0.3)] flex flex-col items-center text-center p-7 space-y-6 relative"
+        className="w-full max-w-sm bg-white text-black rounded-[40px] border border-black/10 overflow-hidden shadow-2xl flex flex-col items-center text-center p-7 space-y-6 relative"
       >
         <div className="relative z-10 space-y-4">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#CCFF00] text-black font-black text-[11px] tracking-widest uppercase shadow-md">
@@ -759,19 +634,12 @@ const LevelUpCelebrationModal: React.FC<LevelUpCelebrationModalProps> = ({ level
           </div>
 
           <div>
-            <div className="text-4xl font-black text-[#CCFF00] font-mono tracking-tight">
+            <div className="text-4xl tracking-tight text-black">
               {levelData.levelFormatted}
             </div>
-            <h2 className="text-2xl font-black text-white tracking-tight mt-1">
+            <h2 className="text-2xl text-black tracking-tight mt-1">
               {levelData.newTitle}
             </h2>
-            <p className="text-xs text-slate-300 font-medium mt-1">
-              恭喜突破！你已成功晉升為 <span className="text-[#CCFF00] font-bold">{levelData.levelFormatted}</span> 戰士！
-            </p>
-          </div>
-
-          <div className="p-3 bg-black/60 rounded-2xl border border-white/10 text-[11px] text-slate-400 font-medium italic">
-            "耶巴蒂！Lightweight Baby！每一滴汗水都在為力量加冕！"
           </div>
         </div>
 

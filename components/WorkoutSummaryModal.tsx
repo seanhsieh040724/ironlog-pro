@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useContext, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Trophy, Clock, Flame, Copy, Check, X, Sparkles, ListCollapse, Edit3, CheckCircle2, ArrowLeft
+  Trophy, Copy, Check, X, Sparkles, ListCollapse, Edit3, CheckCircle2, ArrowLeft
 } from 'lucide-react';
 import { WorkoutSession } from '../types';
 import { AppContext } from '../App';
@@ -205,37 +205,18 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
               <Sparkles className="w-5 h-5 text-[#CCFF00] shrink-0" />
             </div>
 
-            <div className="grid grid-cols-2 gap-3 mb-4 relative">
-              <div className="bg-white/5 rounded-2xl p-3.5 border border-white/10 text-center">
-                <div className="flex items-center justify-center gap-1.5 text-slate-400 mb-1">
-                  <Flame className="w-3.5 h-3.5 text-orange-400 fill-current" />
-                  <span className="text-[11px] font-bold">總訓練量</span>
-                </div>
-                <span className="text-2xl font-black text-[#CCFF00] tabular-nums">
-                  {stats.totalVolume.toLocaleString()} <span className="text-xs text-white font-bold">kg</span>
-                </span>
-              </div>
-
-              <div className="bg-white/5 rounded-2xl p-3.5 border border-white/10 text-center">
-                <div className="flex items-center justify-center gap-1.5 text-slate-400 mb-1">
-                  <Clock className="w-3.5 h-3.5 text-sky-400" />
-                  <span className="text-[11px] font-bold">訓練時長</span>
-                </div>
-                <span className="text-2xl font-black text-white tabular-nums">
-                  {stats.totalMinutes} <span className="text-xs text-slate-400 font-bold">分鐘</span>
-                </span>
-              </div>
-            </div>
-
-            <div className="bg-white/[0.04] rounded-2xl p-3.5 border border-white/10 flex justify-around items-center text-center">
+            <div className="grid grid-cols-3 gap-2 relative">
               <div>
-                <p className="text-[10px] text-slate-400 font-bold mb-0.5">完成動作</p>
-                <p className="text-base font-black text-white">{stats.completedExCount} 個</p>
+                <div className="text-[26px] font-black text-white tabular-nums leading-none">{stats.totalSets}</div>
+                <div className="text-[11px] text-white/50 mt-1.5">完成組數</div>
               </div>
-              <div className="w-[1px] h-7 bg-white/10" />
               <div>
-                <p className="text-[10px] text-slate-400 font-bold mb-0.5">已完成組數</p>
-                <p className="text-base font-black text-[#CCFF00]">{stats.totalSets} 組</p>
+                <div className="text-[26px] font-black text-[#CCFF00] tabular-nums leading-none">{stats.totalVolume.toLocaleString()}</div>
+                <div className="text-[11px] text-white/50 mt-1.5">總重量 kg</div>
+              </div>
+              <div>
+                <div className="text-[26px] font-black text-white tabular-nums leading-none">{stats.totalMinutes}</div>
+                <div className="text-[11px] text-white/50 mt-1.5">分鐘</div>
               </div>
             </div>
           </div>

@@ -24,16 +24,22 @@ import {
   startOfWeek, 
   endOfWeek, 
   eachDayOfInterval, 
-  addWeeks, 
-  subWeeks, 
   startOfMonth, 
   endOfMonth, 
   addMonths, 
   subMonths, 
-  isSameDay, 
-  isToday, 
   isSameMonth 
 } from 'date-fns';
+import { WeekDateStrip } from './WeekDateStrip';
+
+const IosIcon: React.FC<{ from: string; to: string; children: React.ReactNode; className?: string }> = ({ from, to, children, className = 'w-12 h-12 rounded-[14px]' }) => (
+  <span
+    className={`${className} inline-flex items-center justify-center text-white shrink-0`}
+    style={{ background: `linear-gradient(180deg, ${from} 0%, ${to} 100%)`, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45)' }}
+  >
+    {children}
+  </span>
+);
 
 interface ExerciseBurnItem {
   id: string;
@@ -169,8 +175,6 @@ export const DietView: React.FC = () => {
   const [searchModalTerm, setSearchModalTerm] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // 週曆與月曆瀏覽日期狀態
-  const [viewWeekDate, setViewWeekDate] = useState<Date>(() => parseDateKey(selectedDateKey));
   const [monthViewDate, setMonthViewDate] = useState<Date>(() => parseDateKey(selectedDateKey));
 
   // AI 專屬餐單狀態
@@ -178,13 +182,6 @@ export const DietView: React.FC = () => {
     return localStorage.getItem('ironlog_ai_meal_plan');
   });
   const [isGeneratingMealPlan, setIsGeneratingMealPlan] = useState(false);
-
-  // 當前週的 7 天日期陣列 (週一至週日)
-  const weekDays = useMemo(() => {
-    const start = startOfWeek(viewWeekDate, { weekStartsOn: 1 });
-    const end = endOfWeek(viewWeekDate, { weekStartsOn: 1 });
-    return eachDayOfInterval({ start, end });
-  }, [viewWeekDate]);
 
   // 全月曆挑選器當月日期 (含跨月頭尾補齊)
   const monthDays = useMemo(() => {
@@ -210,6 +207,11 @@ export const DietView: React.FC = () => {
     }
     return set;
   }, [foodLogs.length, selectedDateKey]);
+
+  const markedDietDates = useMemo(
+    () => [...recordedDateKeys].map(key => parseDateKey(key)),
+    [recordedDateKeys]
+  );
 
   // 重新計算表單狀態（預設依體重與體態目標自動科學計算，避免不合理的 35/25/40）
   const [recalcForm, setRecalcForm] = useState({
@@ -812,104 +814,43 @@ export const DietView: React.FC = () => {
             className="space-y-4"
           >
             {/* 橫向週曆與「記錄飲食」整合操作區塊 */}
-            <div className="bg-white rounded-[28px] p-4 sm:p-5 border border-black/5 shadow-sm space-y-3.5">
-              {/* 週曆頂部：年份月份、回到今天、前後週切換、月曆彈窗按鈕 */}
-              <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                    {format(viewWeekDate, 'yyyy年 M月')}
-                  </span>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between px-0.5 gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 leading-none truncate">
+                    {(() => {
+                      const selected = parseDateKey(selectedDateKey);
+                      const weekDays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+                      return `${selected.getFullYear()}/${selected.getMonth() + 1}/${selected.getDate()} ${weekDays[selected.getDay()]}`;
+                    })()}
+                  </h2>
                   {selectedDateKey !== todayKey && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const now = new Date();
-                        setViewWeekDate(now);
-                        setSelectedDateKey(formatDateKey(now));
-                      }}
-                      className="text-[10px] font-black bg-slate-100 hover:bg-[#CCFF00] hover:text-black text-slate-700 px-2.5 py-1 rounded-full transition-all active:scale-95 shadow-2xs"
+                      onClick={() => setSelectedDateKey(todayKey)}
+                      className="text-[10px] font-black bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full shrink-0"
                     >
                       回到今天
                     </button>
                   )}
                 </div>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setViewWeekDate(prev => subWeeks(prev, 1))}
-                    className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors active:scale-95"
-                    title="上一週"
-                  >
-                    <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewWeekDate(prev => addWeeks(prev, 1))}
-                    className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors active:scale-95"
-                    title="下一週"
-                  >
-                    <ChevronRight className="w-4 h-4 stroke-[2.5]" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMonthViewDate(parseDateKey(selectedDateKey));
-                      setShowMonthCalendarModal(true);
-                    }}
-                    className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-[#CCFF00]/30 hover:text-black flex items-center justify-center text-slate-700 transition-colors active:scale-95 ml-0.5"
-                    title="開啟完整月曆"
-                  >
-                    <Calendar className="w-4 h-4 text-slate-800" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMonthViewDate(parseDateKey(selectedDateKey));
+                    setShowMonthCalendarModal(true);
+                  }}
+                  className="w-10 h-10 rounded-xl bg-white border border-slate-200/90 text-slate-800 flex items-center justify-center shrink-0 active:scale-95"
+                  aria-label="開啟月曆"
+                >
+                  <Calendar className="w-5 h-5" />
+                </button>
               </div>
-
-              {/* 橫向 7 天週曆 */}
-              <div className="grid grid-cols-7 gap-1 sm:gap-2">
-                {weekDays.map((day, idx) => {
-                  const dayKey = formatDateKey(day);
-                  const isSelected = selectedDateKey === dayKey;
-                  const hasRecord = recordedDateKeys.has(dayKey);
-                  const dayName = ['一', '二', '三', '四', '五', '六', '日'][idx];
-
-                  return (
-                    <button
-                      key={dayKey}
-                      type="button"
-                      onClick={() => {
-                        setSelectedDateKey(dayKey);
-                        setViewWeekDate(day);
-                      }}
-                      className={`py-2 sm:py-2.5 rounded-2xl flex flex-col items-center justify-center transition-all duration-150 active:scale-95 select-none ${
-                        isSelected
-                          ? 'bg-[#CCFF00] text-black shadow-xs font-black'
-                          : 'bg-slate-50 hover:bg-slate-100/90 text-slate-800 border border-slate-100'
-                      }`}
-                    >
-                      <span className={`text-[11px] mb-1 ${
-                        isSelected ? 'text-black/80 font-black' : 'text-slate-500 font-bold'
-                      }`}>
-                        {dayName}
-                      </span>
-                      <span className={`text-base sm:text-lg leading-none ${
-                        isSelected ? 'text-black font-black' : 'text-slate-900 font-black'
-                      }`}>
-                        {format(day, 'd')}
-                      </span>
-                      <div className="h-1.5 mt-1.5 flex items-center justify-center">
-                        {hasRecord ? (
-                          <span className={`w-1.5 h-1.5 rounded-full ${
-                            isSelected ? 'bg-black' : 'bg-[#82CC00]'
-                          }`} />
-                        ) : (
-                          <span className="w-1.5 h-1.5 opacity-0" />
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              <WeekDateStrip
+                selectedDate={parseDateKey(selectedDateKey)}
+                onSelect={(day) => setSelectedDateKey(formatDateKey(day))}
+                markedDates={markedDietDates}
+              />
 
               {/* 「＋ 記錄飲食」按鈕：整合在週曆卡片下方 */}
               <div className="pt-1">
@@ -945,7 +886,9 @@ export const DietView: React.FC = () => {
                     {isGeneratingMealPlan ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
                     ) : (
-                      <Sparkles className="w-3.5 h-3.5 text-[#82CC00]" />
+                      <IosIcon from="#BF5AF2" to="#5E5CE6" className="w-4 h-4 rounded-[5px]">
+                        <Sparkles className="w-2.5 h-2.5" />
+                      </IosIcon>
                     )}
                     <span>AI 專屬餐單</span>
                   </button>
@@ -1013,7 +956,9 @@ export const DietView: React.FC = () => {
                     : 'bg-[#CCFF00]/15 border-[#82CC00]/30'
               }`}>
                 <span className="text-sm md:text-base font-black text-slate-900 flex items-center justify-center gap-1.5">
-                  <span>🔥</span>
+                  <IosIcon from="#FF9F0A" to="#FF3B30" className="w-5 h-5 rounded-[6px]">
+                    <Flame className="w-3 h-3" />
+                  </IosIcon>
                   <span>
                     {remainingCalories < -100
                       ? `今日已超過目標 ${Math.abs(remainingCalories)} kcal`
@@ -1106,7 +1051,9 @@ export const DietView: React.FC = () => {
                   onClick={() => setShowAddFoodModal(true)}
                   className="py-3 px-4 rounded-2xl border border-slate-200 hover:border-black bg-white hover:bg-slate-50 text-slate-800 hover:text-black font-black text-xs md:text-sm flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs"
                 >
-                  <Utensils className="w-4 h-4 text-[#82CC00]" />
+                  <IosIcon from="#FF9F0A" to="#FF6723" className="w-6 h-6 rounded-[7px]">
+                    <Utensils className="w-3.5 h-3.5" />
+                  </IosIcon>
                   <span>手動新增</span>
                 </button>
 
@@ -1114,7 +1061,9 @@ export const DietView: React.FC = () => {
                   onClick={() => setShowAddExerciseModal(true)}
                   className="py-3 px-4 rounded-2xl border border-slate-200 hover:border-black bg-white hover:bg-slate-50 text-slate-800 hover:text-black font-black text-xs md:text-sm flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs"
                 >
-                  <Plus className="w-4 h-4 text-[#82CC00]" />
+                  <IosIcon from="#30D158" to="#248A3D" className="w-6 h-6 rounded-[7px]">
+                    <Activity className="w-3.5 h-3.5" />
+                  </IosIcon>
                   <span>運動消耗</span>
                 </button>
               </div>
@@ -1123,9 +1072,9 @@ export const DietView: React.FC = () => {
             {/* 今日飲水追蹤卡片 */}
             <div className="bg-white rounded-[28px] p-5 border border-black/5 shadow-sm flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-500 flex items-center justify-center shrink-0">
+                <IosIcon from="#64D2FF" to="#007AFF" className="w-10 h-10 rounded-[12px]">
                   <GlassWater className="w-5 h-5" />
-                </div>
+                </IosIcon>
                 <div>
                   <span className="text-xs font-black text-slate-900 block">今日飲水量</span>
                   <span className="text-[11px] font-bold text-slate-400">
@@ -1246,9 +1195,9 @@ export const DietView: React.FC = () => {
             <div className="bg-white rounded-[28px] p-6 border border-black/5 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-black flex items-center justify-center text-[#CCFF00] shadow-sm">
+                  <IosIcon from="#64D2FF" to="#007AFF" className="w-10 h-10 rounded-[12px]">
                     <Camera className="w-5 h-5" />
-                  </div>
+                  </IosIcon>
                   <div>
                     <h3 className="text-sm md:text-base font-black text-slate-900">
                       AI 超市食物／標籤拍照掃描
@@ -1258,7 +1207,9 @@ export const DietView: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <Sparkles className="w-5 h-5 text-[#82CC00]" />
+                <IosIcon from="#BF5AF2" to="#5E5CE6" className="w-7 h-7 rounded-[8px]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </IosIcon>
               </div>
 
               {/* 上傳區域 */}
@@ -1277,9 +1228,9 @@ export const DietView: React.FC = () => {
                   </div>
                 ) : (
                   <>
-                    <div className="w-11 h-11 rounded-full bg-[#CCFF00]/20 flex items-center justify-center text-black">
-                      <Camera className="w-5 h-5 text-black" />
-                    </div>
+                    <IosIcon from="#64D2FF" to="#007AFF" className="w-11 h-11 rounded-[14px]">
+                      <Camera className="w-5 h-5" />
+                    </IosIcon>
                     <div>
                       <p className="text-xs font-black text-slate-900">點擊拍照或上傳食物照片</p>
                       <p className="text-[10px] text-slate-400 font-medium mt-0.5">支援手機相機、相簿與圖片拖曳</p>
@@ -1328,9 +1279,9 @@ export const DietView: React.FC = () => {
                     className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
                   >
                     <div className="flex items-center gap-2">
-                      <div className="w-5 h-5 rounded-md bg-black text-[#CCFF00] flex items-center justify-center">
+                      <IosIcon from="#BF5AF2" to="#5E5CE6" className="w-5 h-5 rounded-[6px]">
                         <Sparkles className="w-3 h-3" />
-                      </div>
+                      </IosIcon>
                       <h4 className="text-xs font-black text-slate-900">AI 營養分析估算</h4>
                     </div>
 
@@ -1472,9 +1423,9 @@ export const DietView: React.FC = () => {
             >
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-[#CCFF00]/20 flex items-center justify-center text-black">
+                  <IosIcon from="#FF9F0A" to="#FF3B30" className="w-8 h-8 rounded-[10px]">
                     <Flame className="w-4 h-4" />
-                  </div>
+                  </IosIcon>
                   <h3 className="text-base font-black text-slate-900">重新計算熱量與營養目標</h3>
                 </div>
                 <button
@@ -1807,9 +1758,9 @@ export const DietView: React.FC = () => {
             >
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-[#CCFF00]/20 flex items-center justify-center text-black">
+                  <IosIcon from="#FF9F0A" to="#FF6723" className="w-8 h-8 rounded-[10px]">
                     <Utensils className="w-4 h-4" />
-                  </div>
+                  </IosIcon>
                   <h3 className="text-base font-black text-slate-900">手動記錄食物營養</h3>
                 </div>
                 <button
@@ -1974,9 +1925,9 @@ export const DietView: React.FC = () => {
             >
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center text-amber-600">
+                  <IosIcon from="#30D158" to="#248A3D" className="w-8 h-8 rounded-[10px]">
                     <Dumbbell className="w-4 h-4" />
-                  </div>
+                  </IosIcon>
                   <h3 className="text-base font-black text-slate-900">記錄運動熱量消耗</h3>
                 </div>
                 <button
@@ -2120,9 +2071,9 @@ export const DietView: React.FC = () => {
                   }}
                   className="p-4 rounded-2xl bg-slate-50 hover:bg-[#CCFF00]/20 border border-slate-200/80 flex flex-col items-center justify-center text-center gap-2 group active:scale-95 transition-all"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-black text-[#CCFF00] flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                  <IosIcon from="#64D2FF" to="#007AFF">
                     <Camera className="w-6 h-6" />
-                  </div>
+                  </IosIcon>
                   <div>
                     <span className="text-xs font-black text-slate-900 block">拍照辨識</span>
                     <span className="text-[10px] text-slate-400 font-bold block mt-0.5">AI 影像智能分析</span>
@@ -2138,9 +2089,9 @@ export const DietView: React.FC = () => {
                   }}
                   className="p-4 rounded-2xl bg-slate-50 hover:bg-[#CCFF00]/20 border border-slate-200/80 flex flex-col items-center justify-center text-center gap-2 group active:scale-95 transition-all"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                  <IosIcon from="#AEAEB2" to="#636366">
                     <Search className="w-6 h-6" />
-                  </div>
+                  </IosIcon>
                   <div>
                     <span className="text-xs font-black text-slate-900 block">搜尋食物</span>
                     <span className="text-[10px] text-slate-400 font-bold block mt-0.5">熱門餐品庫檢索</span>
@@ -2156,9 +2107,9 @@ export const DietView: React.FC = () => {
                   }}
                   className="p-4 rounded-2xl bg-slate-50 hover:bg-[#CCFF00]/20 border border-slate-200/80 flex flex-col items-center justify-center text-center gap-2 group active:scale-95 transition-all"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                  <IosIcon from="#FFD60A" to="#FF9F0A">
                     <Star className="w-6 h-6 fill-white" />
-                  </div>
+                  </IosIcon>
                   <div>
                     <span className="text-xs font-black text-slate-900 block">我的最愛</span>
                     <span className="text-[10px] text-slate-400 font-bold block mt-0.5">常用快速範本</span>
@@ -2174,9 +2125,9 @@ export const DietView: React.FC = () => {
                   }}
                   className="p-4 rounded-2xl bg-slate-50 hover:bg-[#CCFF00]/20 border border-slate-200/80 flex flex-col items-center justify-center text-center gap-2 group active:scale-95 transition-all"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-sky-500 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                  <IosIcon from="#5E5CE6" to="#3634A3">
                     <ScanBarcode className="w-6 h-6" />
-                  </div>
+                  </IosIcon>
                   <div>
                     <span className="text-xs font-black text-slate-900 block">掃描條碼</span>
                     <span className="text-[10px] text-slate-400 font-bold block mt-0.5">超市食品成分掃描</span>
@@ -2192,7 +2143,9 @@ export const DietView: React.FC = () => {
                   }}
                   className="col-span-2 p-3.5 rounded-2xl bg-slate-900 hover:bg-black text-white flex items-center justify-center gap-2 active:scale-98 transition-all shadow-xs"
                 >
-                  <Utensils className="w-4 h-4 text-[#CCFF00]" />
+                  <IosIcon from="#FF9F0A" to="#FF6723" className="w-6 h-6 rounded-[7px]">
+                    <Utensils className="w-3.5 h-3.5" />
+                  </IosIcon>
                   <span className="text-xs font-black">手動輸入食物熱量與營養素</span>
                 </button>
               </div>
@@ -2271,7 +2224,6 @@ export const DietView: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setSelectedDateKey(dayKey);
-                        setViewWeekDate(day);
                         setShowMonthCalendarModal(false);
                       }}
                       className={`h-10 rounded-xl flex flex-col items-center justify-center transition-all relative ${
@@ -2299,7 +2251,6 @@ export const DietView: React.FC = () => {
                   onClick={() => {
                     const now = new Date();
                     setSelectedDateKey(formatDateKey(now));
-                    setViewWeekDate(now);
                     setMonthViewDate(now);
                     setShowMonthCalendarModal(false);
                   }}
@@ -2453,9 +2404,9 @@ export const DietView: React.FC = () => {
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center text-amber-600">
-                    <Star className="w-4 h-4 fill-amber-500" />
-                  </div>
+                  <IosIcon from="#FFD60A" to="#FF9F0A" className="w-8 h-8 rounded-[10px]">
+                    <Star className="w-4 h-4 fill-white" />
+                  </IosIcon>
                   <div>
                     <h3 className="text-base font-black text-slate-900">我的最愛食物</h3>
                     <p className="text-[10px] text-slate-400 font-bold">高蛋白乾淨飲食一鍵登錄</p>
@@ -2535,9 +2486,9 @@ export const DietView: React.FC = () => {
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-black text-[#CCFF00] flex items-center justify-center">
+                  <IosIcon from="#BF5AF2" to="#5E5CE6" className="w-8 h-8 rounded-[10px]">
                     <Sparkles className="w-4 h-4" />
-                  </div>
+                  </IosIcon>
                   <div>
                     <h3 className="text-base font-black text-slate-900">AI 專屬增肌減脂餐單</h3>
                     <p className="text-[10px] text-slate-400 font-bold">量身推薦一日餐點與巨量營養比例</p>

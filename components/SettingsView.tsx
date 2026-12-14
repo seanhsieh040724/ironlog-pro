@@ -12,11 +12,25 @@ import {
 import { 
   User, Camera, Check, Award, Trophy, Crown, Flame, Sparkles, Calendar,
   Globe, Scale, Download, Upload, Trash2, ChevronRight, ChevronLeft, CheckCircle2,
-  Lock, X, UserCheck, FileText, HardDrive, Loader2
+  Lock, X, FileText, HardDrive, Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { evaluateAllAchievements } from '../utils/achievements';
 import { format } from 'date-fns';
+import { AppleIcon, GoogleIcon, LineIcon } from './SocialIcons';
+import { SOCIAL_LABEL, SocialProvider, launchSocialSignIn } from '../utils/socialSignIn';
+
+const SOCIAL_ACTIVE_KEY = 'ironlog_social_active';
+const SOCIAL_VAULT_KEY = 'ironlog_social_vault';
+
+const readSocialVault = (): Partial<Record<SocialProvider, { savedAt: string; records: Record<string, string> }>> => {
+  try {
+    const raw = localStorage.getItem(SOCIAL_VAULT_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
 
 export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const context = useContext(AppContext);
@@ -49,10 +63,17 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const [userName, setUserName] = useState<string>(() => localStorage.getItem('ironlog_user_name') || '');
   const [userEmail, setUserEmail] = useState<string>(() => localStorage.getItem('ironlog_user_email') || '');
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(() => localStorage.getItem('ironlog_last_backup_at'));
+  const [socialAccount, setSocialAccount] = useState<{ provider: SocialProvider; savedAt: string } | null>(() => {
+    try {
+      const raw = localStorage.getItem(SOCIAL_ACTIVE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // 偏好設定
   const [weightUnit, setWeightUnit] = useState<string>(() => localStorage.getItem('ironlog_weight_unit') || 'kg');
-  const [coachTone, setCoachTone] = useState<string>(() => localStorage.getItem('ironlog_coach_tone') || '台式教練');
   const [language, setLanguage] = useState<string>(() => localStorage.getItem('ironlog_language') || '繁體中文');
 
   // Modals
@@ -166,6 +187,53 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     }
   };
 
+  const collectLocalRecords = () => {
+    const records: Record<string, string> = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || key === SOCIAL_ACTIVE_KEY || key === SOCIAL_VAULT_KEY) continue;
+      if (!key.startsWith('ironlog_')) continue;
+      const value = localStorage.getItem(key);
+      if (value !== null) records[key] = value;
+    }
+    return records;
+  };
+
+  const signInWith = (provider: SocialProvider) => {
+    const vault = readSocialVault();
+    const historyRaw = localStorage.getItem('ironlog_v3_history');
+    const historyEmpty = !historyRaw || historyRaw === '[]';
+    const previous = vault[provider];
+    const canRestore = historyEmpty && previous?.records?.ironlog_v3_history && previous.records.ironlog_v3_history !== '[]';
+    if (canRestore && previous) {
+      Object.entries(previous.records).forEach(([key, value]) => {
+        localStorage.setItem(key, value);
+      });
+    }
+    const savedAt = new Date().toISOString();
+    vault[provider] = { savedAt, records: collectLocalRecords() };
+    localStorage.setItem(SOCIAL_VAULT_KEY, JSON.stringify(vault));
+    const active = { provider, savedAt };
+    localStorage.setItem(SOCIAL_ACTIVE_KEY, JSON.stringify(active));
+    setSocialAccount(active);
+    launchSocialSignIn(provider);
+    context?.showToast(
+      canRestore
+        ? `正在開啟 ${SOCIAL_LABEL[provider]}，並找回先前保存的紀錄`
+        : `正在開啟 ${SOCIAL_LABEL[provider]}，紀錄已保存`,
+      'info'
+    );
+    if (canRestore) {
+      window.setTimeout(() => window.location.reload(), 400);
+    }
+  };
+
+  const signOutSocial = () => {
+    localStorage.removeItem(SOCIAL_ACTIVE_KEY);
+    setSocialAccount(null);
+    context?.showToast('已登出，這台裝置上的訓練紀錄仍會留著', 'info');
+  };
+
   const handleSaveProfile = () => {
     setUserName(editNameInput);
     setUserEmail(editEmailInput);
@@ -177,11 +245,6 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const handleUnitToggle = (unit: string) => {
     setWeightUnit(unit);
     localStorage.setItem('ironlog_weight_unit', unit);
-  };
-
-  const handleToneToggle = (tone: string) => {
-    setCoachTone(tone);
-    localStorage.setItem('ironlog_coach_tone', tone);
   };
 
   const handleSelectLanguage = (lang: string) => {
@@ -421,7 +484,7 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
                 <span className="text-[11px] text-slate-500 font-bold">本機檔案</span>
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
                   <HardDrive className="w-2.5 h-2.5" />
-                  僅存於此裝置
+                  {socialAccount ? `已用 ${SOCIAL_LABEL[socialAccount.provider]} 保存` : '僅存於此裝置'}
                 </span>
               </div>
               <h2 className="text-[17px] font-black text-slate-900 leading-snug break-all tracking-tight mt-0.5">
@@ -449,6 +512,47 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             <span>{isSubscribed ? '耶巴蒂 Pro（已開通）' : '升級耶巴蒂 Pro'}</span>
           </button>
         </div>
+      </div>
+
+      <div>
+        <h3 className="text-base font-bold text-slate-700 px-1 mb-2.5 tracking-tight">社群帳號登入</h3>
+        <div className="bg-white rounded-[28px] border border-black/5 shadow-sm overflow-hidden divide-y divide-slate-100">
+          {([
+            { id: 'line' as const, label: '以 LINE 登入', icon: <LineIcon /> },
+            { id: 'google' as const, label: '以 Google 登入', icon: <GoogleIcon /> },
+            { id: 'apple' as const, label: '以 Apple 登入', icon: <AppleIcon /> }
+          ]).map(item => {
+            const active = socialAccount?.provider === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => signInWith(item.id)}
+                className="w-full p-4 flex items-center gap-3 text-left hover:bg-slate-50/70"
+              >
+                {item.icon}
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[15px] font-bold text-slate-900">{item.label}</span>
+                  <span className="block text-xs text-slate-400 font-medium mt-0.5">
+                    {active
+                      ? `已登入 · 紀錄已保存 ${format(new Date(socialAccount.savedAt), 'M/d HH:mm')}`
+                      : '登入後保存訓練、課表與飲食紀錄'}
+                  </span>
+                </span>
+                {active && <Check className="w-4 h-4 text-[#3F6212] shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+        {socialAccount && (
+          <button
+            type="button"
+            onClick={signOutSocial}
+            className="mt-2 px-1 text-xs font-bold text-slate-400"
+          >
+            登出 {SOCIAL_LABEL[socialAccount.provider]}
+          </button>
+        )}
       </div>
 
       {/* 偏好設定標題 */}
@@ -497,44 +601,7 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             </div>
           </div>
 
-          {/* 2. AI 教練語氣 */}
-          <div className="p-5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-7 h-7 flex items-center justify-center text-[#82CC00] shrink-0">
-                <UserCheck className="w-6 h-6 stroke-[1.8]" />
-              </div>
-              <div>
-                <h4 className="text-[15px] font-bold text-slate-900 leading-tight">AI 教練語氣</h4>
-                <p className="text-xs text-slate-400 font-medium mt-0.5">{coachTone}</p>
-              </div>
-            </div>
-
-            {/* 港式教練 / 台式教練 膠囊切換鈕 */}
-            <div className="border border-slate-200 rounded-full p-0.5 flex items-center bg-slate-50 shrink-0">
-              <button
-                onClick={() => handleToneToggle('港式教練')}
-                className={`text-xs font-black py-1.5 px-3.5 rounded-full transition-all ${
-                  coachTone === '港式教練'
-                    ? 'bg-[#CCFF00] text-black shadow-sm'
-                    : 'text-slate-700 bg-transparent hover:text-black'
-                }`}
-              >
-                港式教練
-              </button>
-              <button
-                onClick={() => handleToneToggle('台式教練')}
-                className={`text-xs font-black py-1.5 px-3.5 rounded-full transition-all ${
-                  coachTone === '台式教練'
-                    ? 'bg-[#CCFF00] text-black shadow-sm'
-                    : 'text-slate-700 bg-transparent hover:text-black'
-                }`}
-              >
-                台式教練
-              </button>
-            </div>
-          </div>
-
-          {/* 3. 選擇語言 */}
+          {/* 選擇語言 */}
           <div 
             onClick={() => setShowLanguageModal(true)}
             className="p-5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 transition-colors group"

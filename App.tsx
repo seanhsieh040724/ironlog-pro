@@ -3,14 +3,15 @@ import { WorkoutView, resetWorkoutScrollPosition } from './components/WorkoutVie
 import { RoutineView } from './components/RoutineView';
 import { HistoryView } from './components/HistoryView';
 import { DietView } from './components/DietView';
-import { CoachView } from './components/CoachView';
+import { CommunityView } from './components/CommunityView';
 import { SettingsView } from './components/SettingsView';
 import { RestTimer } from './components/RestTimer';
 import { CalendarStrip } from './components/CalendarStrip';
 import { WorkoutSummaryModal } from './components/WorkoutSummaryModal';
 import { AchievementsView } from './components/AchievementsView';
 import { AppTab, WorkoutSession, BodyMetric, UserGoal, RoutineTemplate } from './types';
-import { Dumbbell, History, LayoutGrid, Apple, Bot, Settings } from 'lucide-react';
+import { Dumbbell, History, LayoutGrid, Apple, Users, Settings, Calendar } from 'lucide-react';
+import { WeekDateStrip } from './components/WeekDateStrip';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format, isSameDay } from 'date-fns';
 import { ContainerStyle, lightTheme } from './themeStyles';
@@ -18,6 +19,7 @@ import { isNativeStoreKitAvailable, getCurrentEntitlements } from './utils/store
 import { triggerHapticSuccess } from './utils/feedback';
 import { evaluateAllAchievements, calculateUserLevel } from './utils/achievements';
 import { RankTierEmblem } from './components/AchievementBadges';
+import { OnboardingView } from './components/OnboardingView';
 
 export interface AppContextType {
   history: WorkoutSession[];
@@ -30,6 +32,7 @@ export interface AppContextType {
   setCustomRoutines: React.Dispatch<React.SetStateAction<RoutineTemplate[]>>;
   triggerRestTimer: (seconds?: number) => void;
   navigateTab?: (tab: AppTab) => void;
+  openHistorySection?: (anchor: string) => void;
   startRoutineWorkout: (template: RoutineTemplate) => void;
   showToast: (message: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -51,8 +54,23 @@ const App: React.FC = () => {
   });
   const [customRoutines, setCustomRoutines] = useState<RoutineTemplate[]>([]);
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showHistoryCalendar, setShowHistoryCalendar] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
+  const previewOnboarding = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('onboarding') === '1';
+  const [showOnboarding, setShowOnboarding] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    if (new URLSearchParams(window.location.search).get('onboarding') === '1') return true;
+    if (localStorage.getItem('ironlog_onboarding_done') === '1') return false;
+    const historyRaw = localStorage.getItem('ironlog_v3_history');
+    const hasHistory = !!historyRaw && historyRaw !== '[]';
+    const hasProfile = !!localStorage.getItem('ironlog_user_name') || !!localStorage.getItem('ironlog_v3_metrics');
+    if (hasHistory || hasProfile) {
+      localStorage.setItem('ironlog_onboarding_done', '1');
+      return false;
+    }
+    return true;
+  });
 
   const [restTimer, setRestTimer] = useState({ active: false, seconds: 90 });
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
@@ -67,6 +85,7 @@ const App: React.FC = () => {
   }, []);
 
   const mainRef = useRef<HTMLElement | null>(null);
+  const historyFocusRef = useRef<string | null>(null);
 
   // 統一重設垂直捲動容器至最頂端（包括主 <main> 容器與全域 window/document）
   const resetScrollToTop = useCallback((smooth = false) => {
@@ -86,8 +105,22 @@ const App: React.FC = () => {
     }
   }, []);
 
+  const scrollMainToAnchor = useCallback((anchor: string) => {
+    const main = mainRef.current;
+    const node = document.getElementById(anchor);
+    if (!main || !node) return;
+    const top = node.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 8;
+    main.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }, []);
+
   // 每次 activeTab 改變，以多重保險機制確保新頁面絕對由最頂端開始
   useLayoutEffect(() => {
+    if (historyFocusRef.current) {
+      const anchor = historyFocusRef.current;
+      const timers = [80, 280, 460].map(delay => window.setTimeout(() => scrollMainToAnchor(anchor), delay));
+      return () => timers.forEach(timer => window.clearTimeout(timer));
+    }
+
     resetWorkoutScrollPosition();
     resetScrollToTop(false);
 
@@ -107,9 +140,10 @@ const App: React.FC = () => {
       cancelAnimationFrame(f1);
       clearTimeout(timer);
     };
-  }, [activeTab, resetScrollToTop]);
+  }, [activeTab, resetScrollToTop, scrollMainToAnchor]);
 
   const handleTabClick = useCallback((tab: AppTab) => {
+    historyFocusRef.current = null;
     setActiveTab(prev => {
       if (tab === prev) {
         // 再次點選已選中的導覽項目：平滑捲動回頂端
@@ -288,6 +322,12 @@ const App: React.FC = () => {
   const { unlockedList } = useMemo(() => evaluateAllAchievements(history), [history]);
   const userLevel = useMemo(() => calculateUserLevel(history, unlockedList), [history, unlockedList]);
 
+  const openHistorySection = useCallback((anchor: string) => {
+    historyFocusRef.current = anchor;
+    setIsExerciseDetailOpen(false);
+    setActiveTab('history');
+  }, []);
+
   const contextValue = useMemo(() => ({
     history, setHistory, 
     bodyMetrics, setBodyMetrics, 
@@ -295,9 +335,10 @@ const App: React.FC = () => {
     customRoutines, setCustomRoutines,
     triggerRestTimer,
     navigateTab: handleTabClick,
+    openHistorySection,
     startRoutineWorkout,
     showToast
-  }), [history, bodyMetrics, goal, customRoutines, handleTabClick, startRoutineWorkout, showToast]);
+  }), [history, bodyMetrics, goal, customRoutines, handleTabClick, openHistorySection, startRoutineWorkout, showToast]);
 
   const handleSaveWorkout = (): boolean => {
     if (!currentSession) return false;
@@ -452,6 +493,8 @@ const App: React.FC = () => {
               />
             </motion.div>
           </motion.div>
+        ) : showOnboarding ? (
+          <OnboardingView preview={previewOnboarding} onDone={() => setShowOnboarding(false)} />
         ) : (
           <motion.div 
             key="main-app"
@@ -526,6 +569,10 @@ const App: React.FC = () => {
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.2 }}
                   onAnimationComplete={() => {
+                    if (historyFocusRef.current) {
+                      scrollMainToAnchor(historyFocusRef.current);
+                      return;
+                    }
                     resetScrollToTop(false);
                   }}
                 >
@@ -541,13 +588,44 @@ const App: React.FC = () => {
                   )}
                   {activeTab === 'history' && (
                     <div className="space-y-6">
-                      <div style={{ backgroundColor: lightTheme.card }} className="rounded-[32px] border border-black/5 shadow-sm">
-                        <CalendarStrip 
-                          selectedDate={selectedDate} 
-                          onDateSelect={setSelectedDate} 
-                          workoutDates={history.map(s => new Date(s.startTime))} 
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between px-0.5 gap-2">
+                          <h1 style={{ color: lightTheme.text }} className="text-xl sm:text-2xl font-black tracking-tight leading-none truncate">
+                            {(() => {
+                              const weekDays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+                              return `${selectedDate.getFullYear()}/${selectedDate.getMonth() + 1}/${selectedDate.getDate()} ${weekDays[selectedDate.getDay()]}`;
+                            })()}
+                          </h1>
+                          <button
+                            type="button"
+                            onClick={() => setShowHistoryCalendar(open => !open)}
+                            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 active:scale-95 ${
+                              showHistoryCalendar ? 'bg-black text-[#CCFF00] border-black' : 'bg-white text-slate-800 border-slate-200/90'
+                            }`}
+                            aria-label="開啟月曆"
+                            aria-pressed={showHistoryCalendar}
+                          >
+                            <Calendar className="w-5 h-5" />
+                          </button>
+                        </div>
+                        <WeekDateStrip
+                          selectedDate={selectedDate}
+                          onSelect={setSelectedDate}
+                          markedDates={history.map(session => new Date(session.startTime))}
                         />
                       </div>
+                      {showHistoryCalendar && (
+                        <div style={{ backgroundColor: lightTheme.card }} className="rounded-[32px] border border-black/5 shadow-sm">
+                          <CalendarStrip
+                            selectedDate={selectedDate}
+                            onDateSelect={(date) => {
+                              setSelectedDate(date);
+                              setShowHistoryCalendar(false);
+                            }}
+                            workoutDates={history.map(s => new Date(s.startTime))}
+                          />
+                        </div>
+                      )}
                       <HistoryView 
                         history={history} 
                         selectedDate={selectedDate} 
@@ -564,7 +642,7 @@ const App: React.FC = () => {
                     }}
                   />}
                   {activeTab === 'diet' && <DietView />}
-                  {activeTab === 'coach' && <CoachView />}
+                  {activeTab === 'community' && <CommunityView />}
                   {activeTab === 'settings' && <SettingsView onBack={() => handleTabClick('workout')} />}
                   {activeTab === 'achievements' && <AchievementsView onBack={() => handleTabClick('workout')} />}
                 </motion.div>
@@ -584,7 +662,7 @@ const App: React.FC = () => {
               <TabButton active={activeTab === 'history'} onClick={() => handleTabClick('history')} icon={<History />} label="歷史" />
               <TabButton active={activeTab === 'workout'} onClick={() => handleTabClick('workout')} icon={<Dumbbell />} label="訓練" />
               <TabButton active={activeTab === 'diet'} onClick={() => handleTabClick('diet')} icon={<Apple />} label="飲食" />
-              <TabButton active={activeTab === 'coach'} onClick={() => handleTabClick('coach')} icon={<Bot />} label="教練" />
+              <TabButton active={activeTab === 'community'} onClick={() => handleTabClick('community')} icon={<Users />} label="社群" />
             </nav>
 
             {/* 全域輕提示 Toast */}

@@ -7,74 +7,141 @@ interface RankTierEmblemProps {
   className?: string;
 }
 
-/**
- * 玩家段位專屬金屬徽章 (Rank Tier Crest)
- * 依等級分階層升級色彩、珠寶鑲嵌與金屬裝飾：
- * - LV.01 ~ 04: 新手學徒階 (Titanium Silver & Sky Ice Blue 鈦鋼銀與冰藍星芒)
- * - LV.05 ~ 08: 戰士先鋒階 (Emerald Jade & Neon Lime Vanguard 翡翠寶石與霓光青綠雙刃)
- * - LV.09 ~ 12: 泰坦宗師階 (Royal Amethyst Purple & Imperial Gold 皇家紫晶與香檳金印)
- * - LV.13 +    : 耶巴蒂至尊階 (Supreme Sovereign Sun Gold & Prismatic Amber 太陽神帝王金與赤紅寶石)
- */
+/** 每個等級一面專屬徽章，外框與中心符號都不一樣。 */
+type BadgeFrame = 'round' | 'hex' | 'shield' | 'diamond' | 'crest' | 'burst' | 'octagon';
+
+const LEVEL_BADGES: { frame: BadgeFrame; rim: [string, string, string]; bezel: [string, string]; core: [string, string]; accent: string }[] = [
+  { frame: 'round', rim: ['#FFFFFF', '#94A3B8', '#334155'], bezel: ['#E2E8F0', '#64748B'], core: ['#1E293B', '#0F172A'], accent: '#7DD3FC' },
+  { frame: 'hex', rim: ['#F8FAFC', '#A5B4FC', '#312E81'], bezel: ['#E0E7FF', '#6366F1'], core: ['#1E1B4B', '#0F172A'], accent: '#C7D2FE' },
+  { frame: 'shield', rim: ['#F7FEE7', '#CCFF00', '#3F6212'], bezel: ['#ECFCCB', '#84CC16'], core: ['#14532D', '#052E16'], accent: '#CCFF00' },
+  { frame: 'diamond', rim: ['#FFF7ED', '#FB923C', '#9A3412'], bezel: ['#FFEDD5', '#EA580C'], core: ['#431407', '#1C0A00'], accent: '#FDBA74' },
+  { frame: 'crest', rim: ['#ECFDF5', '#34D399', '#065F46'], bezel: ['#D1FAE5', '#059669'], core: ['#064E3B', '#022C22'], accent: '#6EE7B7' },
+  { frame: 'octagon', rim: ['#F8FAFC', '#CBD5E1', '#334155'], bezel: ['#E2E8F0', '#64748B'], core: ['#1E293B', '#020617'], accent: '#E2E8F0' },
+  { frame: 'shield', rim: ['#FEF2F2', '#F87171', '#7F1D1D'], bezel: ['#FECACA', '#DC2626'], core: ['#450A0A', '#1C0505'], accent: '#FCA5A5' },
+  { frame: 'round', rim: ['#FFFBEB', '#FBBF24', '#92400E'], bezel: ['#FEF3C7', '#D97706'], core: ['#451A03', '#1C0A00'], accent: '#FDE68A' },
+  { frame: 'burst', rim: ['#FAF5FF', '#C084FC', '#6B21A8'], bezel: ['#F3E8FF', '#9333EA'], core: ['#3B0764', '#1E0533'], accent: '#E9D5FF' },
+  { frame: 'crest', rim: ['#FFFBEB', '#F59E0B', '#B45309'], bezel: ['#FEF08A', '#D97706'], core: ['#451A03', '#1C0A00'], accent: '#FDE047' },
+  { frame: 'hex', rim: ['#EFF6FF', '#60A5FA', '#1E3A8A'], bezel: ['#DBEAFE', '#2563EB'], core: ['#172554', '#020617'], accent: '#93C5FD' },
+  { frame: 'burst', rim: ['#FFF7ED', '#FB923C', '#C2410C'], bezel: ['#FFEDD5', '#F97316'], core: ['#431407', '#1C0A00'], accent: '#FDBA74' },
+  { frame: 'diamond', rim: ['#F5F3FF', '#818CF8', '#312E81'], bezel: ['#E0E7FF', '#4F46E5'], core: ['#1E1B4B', '#020617'], accent: '#A5B4FC' },
+  { frame: 'octagon', rim: ['#FEF2F2', '#F43F5E', '#881337'], bezel: ['#FFE4E6', '#E11D48'], core: ['#4C0519', '#1C0505'], accent: '#FDA4AF' },
+  { frame: 'crest', rim: ['#FFFBEB', '#FDE047', '#A16207'], bezel: ['#FEF9C3', '#EAB308'], core: ['#422006', '#1C0A00'], accent: '#FEF08A' },
+];
+
+const framePoints = (frame: BadgeFrame) => {
+  if (frame === 'hex') return '50,8 88,29 88,71 50,92 12,71 12,29';
+  if (frame === 'diamond') return '50,6 90,50 50,94 10,50';
+  if (frame === 'octagon') return '32,8 68,8 92,32 92,68 68,92 32,92 8,68 8,32';
+  if (frame === 'burst') return '50,4 58,22 78,12 72,32 94,36 76,50 94,64 72,68 78,88 58,78 50,96 42,78 22,88 28,68 6,64 24,50 6,36 28,32 22,12 42,22';
+  if (frame === 'crest') return '50,6 82,18 90,46 74,78 50,94 26,78 10,46 18,18';
+  return '50,5 86,22 80,70 50,95 20,70 14,22';
+};
+
+const LevelSigil: React.FC<{ level: number; accent: string }> = ({ level, accent }) => {
+  const ink = '#FFFFFF';
+  if (level <= 1) {
+    return <polygon points="50,30 54,42 67,42 57,50 61,62 50,54 39,62 43,50 33,42 46,42" fill={accent} stroke={ink} strokeWidth="1.2" />;
+  }
+  if (level === 2) {
+    return (
+      <g fill={accent} stroke={ink} strokeWidth="1.2">
+        <rect x="28" y="46" width="44" height="6" rx="2" />
+        <rect x="24" y="40" width="8" height="18" rx="2" />
+        <rect x="68" y="40" width="8" height="18" rx="2" />
+      </g>
+    );
+  }
+  if (level === 3) {
+    return <path d="M50 28c8 8 16 14 16 24a16 16 0 0 1-32 0c0-10 8-16 16-24z" fill={accent} stroke={ink} strokeWidth="1.4" />;
+  }
+  if (level === 4) {
+    return (
+      <g fill="none" stroke={accent} strokeWidth="3" strokeLinecap="round">
+        <path d="M22 50h56" />
+        <path d="M30 42v16M38 40v20M62 40v20M70 42v16" />
+      </g>
+    );
+  }
+  if (level === 5) {
+    return (
+      <g fill="none" stroke={accent} strokeWidth="3" strokeLinecap="round">
+        <path d="M34 32l32 32M66 32L34 64" />
+        <path d="M50 36v28" stroke={ink} strokeWidth="2" />
+      </g>
+    );
+  }
+  if (level === 6) {
+    return (
+      <g fill="none" stroke={accent} strokeWidth="3">
+        <circle cx="50" cy="50" r="16" />
+        <circle cx="50" cy="50" r="5" fill={accent} stroke={ink} />
+      </g>
+    );
+  }
+  if (level === 7) {
+    return <path d="M30 62l6-22 8 14 6-20 6 20 8-14 6 22" fill="none" stroke={accent} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />;
+  }
+  if (level === 8) {
+    return (
+      <g fill="none" stroke={accent} strokeWidth="2.6" strokeLinecap="round">
+        <path d="M34 58c-8-6-10-18-4-26 8 6 10 16 8 24" />
+        <path d="M66 58c8-6 10-18 4-26-8 6-10 16-8 24" />
+        <path d="M42 40h16" stroke={ink} />
+      </g>
+    );
+  }
+  if (level === 9) {
+    return (
+      <g>
+        <circle cx="50" cy="46" r="12" fill={accent} stroke={ink} strokeWidth="1.4" />
+        <path d="M42 56l-6 16M58 56l6 16" stroke={accent} strokeWidth="3" strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (level === 10) {
+    return <path d="M28 54l6-16 8 10 8-16 8 16 8-10 6 16H28z" fill={accent} stroke={ink} strokeWidth="1.3" strokeLinejoin="round" />;
+  }
+  if (level === 11) {
+    return <polygon points="54,28 40,52 50,52 46,72 64,46 52,46" fill={accent} stroke={ink} strokeWidth="1.2" strokeLinejoin="round" />;
+  }
+  if (level === 12) {
+    return (
+      <g fill={accent} stroke={ink} strokeWidth="1.1">
+        <circle cx="50" cy="50" r="8" />
+        <rect x="48" y="30" width="4" height="8" rx="1" />
+        <rect x="48" y="62" width="4" height="8" rx="1" />
+        <rect x="30" y="48" width="8" height="4" rx="1" />
+        <rect x="62" y="48" width="8" height="4" rx="1" />
+      </g>
+    );
+  }
+  if (level === 13) {
+    return <path d="M32 34h36l-6 10H38L32 34zm6 14h24l-12 20L38 48z" fill={accent} stroke={ink} strokeWidth="1.2" strokeLinejoin="round" />;
+  }
+  if (level === 14) {
+    return <path d="M30 58c4-18 10-24 12-28 2 10 4 14 8 14s6-4 8-14c2 4 8 10 12 28" fill="none" stroke={accent} strokeWidth="3.2" strokeLinecap="round" />;
+  }
+  return (
+    <g>
+      <circle cx="50" cy="50" r="10" fill={accent} stroke={ink} strokeWidth="1.3" />
+      <path d="M50 30v6M50 64v6M30 50h6M64 50h6M36 36l4 4M60 60l4 4M64 36l-4 4M40 60l-4 4" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
+    </g>
+  );
+};
+
 export const RankTierEmblem: React.FC<RankTierEmblemProps> = ({ level, size = 'lg', className = '' }) => {
   const pixelSize = size === 'xs' ? 32 : size === 'sm' ? 44 : size === 'md' ? 64 : 88;
   const uniqueId = useId().replace(/[^a-zA-Z0-9]/g, '');
-
-  let tierStyle = {
-    rimGradient: ['#FFFFFF', '#94A3B8', '#334155'],
-    innerBezel: ['#E2E8F0', '#64748B'],
-    coreGradient: ['#1E293B', '#090D14'],
-    accent: '#38BDF8',
-    highlight: '#F0F9FF',
-    glow: 'rgba(56, 189, 248, 0.4)',
-    tierName: 'IRON TIER',
-    stars: 1,
-    gemColor: '#38BDF8',
-  };
-
-  if (level >= 13) {
-    tierStyle = {
-      rimGradient: ['#FFFBEB', '#F59E0B', '#B45309'],
-      innerBezel: ['#FEF08A', '#D97706'],
-      coreGradient: ['#381105', '#160401'],
-      accent: '#FDE047',
-      highlight: '#EF4444',
-      glow: 'rgba(245, 158, 11, 0.65)',
-      tierName: 'SUPREME TIER',
-      stars: 4,
-      gemColor: '#EF4444',
-    };
-  } else if (level >= 9) {
-    tierStyle = {
-      rimGradient: ['#FDE047', '#A855F7', '#581C87'],
-      innerBezel: ['#E879F9', '#7E22CE'],
-      coreGradient: ['#280B3B', '#0E0214'],
-      accent: '#FBBF24',
-      highlight: '#E879F9',
-      glow: 'rgba(168, 85, 247, 0.55)',
-      tierName: 'TITAN TIER',
-      stars: 3,
-      gemColor: '#FBBF24',
-    };
-  } else if (level >= 5) {
-    tierStyle = {
-      rimGradient: ['#CCFF00', '#10B981', '#064E3B'],
-      innerBezel: ['#6EE7B7', '#047857'],
-      coreGradient: ['#0C2919', '#03120A'],
-      accent: '#CCFF00',
-      highlight: '#6EE7B7',
-      glow: 'rgba(204, 255, 0, 0.5)',
-      tierName: 'WARRIOR TIER',
-      stars: 2,
-      gemColor: '#CCFF00',
-    };
-  }
-
-  const idPrefix = `rank-emblem-${uniqueId}-${level}-${size}`;
+  const safeLevel = Math.min(15, Math.max(1, level));
+  const look = LEVEL_BADGES[safeLevel - 1];
+  const idPrefix = `rank-emblem-${uniqueId}-${safeLevel}-${size}`;
+  const inset = look.frame === 'round' ? null : framePoints(look.frame);
 
   return (
-    <div 
+    <div
       className={`relative flex items-center justify-center shrink-0 ${className}`}
       style={{ width: pixelSize, height: pixelSize }}
+      aria-hidden="true"
     >
       <svg
         viewBox="0 0 100 100"
@@ -84,154 +151,29 @@ export const RankTierEmblem: React.FC<RankTierEmblemProps> = ({ level, size = 'l
       >
         <defs>
           <linearGradient id={`${idPrefix}-rim`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={tierStyle.rimGradient[0]} />
-            <stop offset="50%" stopColor={tierStyle.rimGradient[1]} />
-            <stop offset="100%" stopColor={tierStyle.rimGradient[2]} />
-          </linearGradient>
-          <linearGradient id={`${idPrefix}-inner-bezel`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={tierStyle.innerBezel[0]} />
-            <stop offset="100%" stopColor={tierStyle.innerBezel[1]} />
+            <stop offset="0%" stopColor={look.rim[0]} />
+            <stop offset="50%" stopColor={look.rim[1]} />
+            <stop offset="100%" stopColor={look.rim[2]} />
           </linearGradient>
           <linearGradient id={`${idPrefix}-core`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor={tierStyle.coreGradient[0]} />
-            <stop offset="100%" stopColor={tierStyle.coreGradient[1]} />
+            <stop offset="0%" stopColor={look.core[0]} />
+            <stop offset="100%" stopColor={look.core[1]} />
           </linearGradient>
-          <filter id={`${idPrefix}-shadow`} x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="4" stdDeviation="3" floodColor="#000000" floodOpacity="0.75" />
-          </filter>
         </defs>
-
-        {/* 外圍鍛造光暈刻度環 */}
-        <circle 
-          cx="50" 
-          cy="50" 
-          r="46" 
-          fill="none" 
-          stroke={tierStyle.accent} 
-          strokeWidth="1.2" 
-          strokeDasharray="4 3" 
-          opacity="0.8" 
-        />
-
-        {/* 主盾牌第一層外框 */}
-        <polygon
-          points="50,4 88,20 82,72 50,96 18,72 12,20"
-          fill={`url(#${idPrefix}-rim)`}
-          filter={`url(#${idPrefix}-shadow)`}
-          stroke="#000000"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-
-        {/* 第二層精緻金屬倒角內框 */}
-        <polygon
-          points="50,8 84,22 78,69 50,91 22,69 16,22"
-          fill={`url(#${idPrefix}-inner-bezel)`}
-          stroke="rgba(255,255,255,0.4)"
-          strokeWidth="1"
-          strokeLinejoin="round"
-        />
-
-        {/* 第三層深沉金屬底艙 */}
-        <polygon
-          points="50,11 80,24 75,66 50,87 25,66 20,24"
-          fill={`url(#${idPrefix}-core)`}
-          stroke="rgba(255,255,255,0.2)"
-          strokeWidth="0.8"
-          strokeLinejoin="round"
-        />
-
-        {/* 幾何立體高光刻面遮罩 */}
-        <path d="M 50,11 L 80,24 L 50,50 Z" fill="rgba(255,255,255,0.18)" />
-        <path d="M 20,24 L 50,11 L 50,50 Z" fill="rgba(0,0,0,0.35)" />
-
-        {/* 階層專屬符騰 */}
-        {level < 5 && (
-          <g transform="translate(50, 48)">
-            <rect x="-16" y="-3" width="32" height="6" rx="1.5" fill={tierStyle.accent} stroke="#000000" strokeWidth="0.8" />
-            <rect x="-18" y="-7" width="3.5" height="14" rx="1" fill={tierStyle.highlight} stroke="#000000" strokeWidth="0.6" />
-            <rect x="14.5" y="-7" width="3.5" height="14" rx="1" fill={tierStyle.highlight} stroke="#000000" strokeWidth="0.6" />
-            <polygon
-              points="0,-14 11,8 -11,8"
-              fill="none"
-              stroke={tierStyle.highlight}
-              strokeWidth="2.2"
-              strokeLinejoin="round"
-            />
-            <circle cx="0" cy="0" r="3.2" fill={tierStyle.highlight} stroke="#000000" strokeWidth="0.6" />
-          </g>
+        <circle cx="50" cy="50" r="47" fill="none" stroke={look.accent} strokeWidth="1.4" strokeDasharray="3 3" opacity="0.9" />
+        {look.frame === 'round' ? (
+          <>
+            <circle cx="50" cy="50" r="40" fill={`url(#${idPrefix}-rim)`} stroke="#000" strokeWidth="1.6" />
+            <circle cx="50" cy="50" r="33" fill={look.bezel[0]} />
+            <circle cx="50" cy="50" r="29" fill={`url(#${idPrefix}-core)`} />
+          </>
+        ) : (
+          <>
+            <polygon points={inset || ''} fill={`url(#${idPrefix}-rim)`} stroke="#000" strokeWidth="1.6" strokeLinejoin="round" />
+            <polygon points={inset || ''} fill={`url(#${idPrefix}-core)`} transform="translate(50 50) scale(0.78) translate(-50 -50)" />
+          </>
         )}
-
-        {level >= 5 && level < 9 && (
-          <g transform="translate(50, 48)">
-            <path
-              d="M 0,-16 L 14,-4 L 10,12 L 0,16 L -10,12 L -14,-4 Z"
-              fill="none"
-              stroke={tierStyle.highlight}
-              strokeWidth="2.4"
-              strokeLinejoin="round"
-            />
-            <polygon points="0,-11 7,-1 0,9 -7,-1" fill={tierStyle.accent} stroke="#000000" strokeWidth="0.6" />
-            <line x1="-18" y1="-8" x2="-8" y2="-8" stroke={tierStyle.accent} strokeWidth="2.8" strokeLinecap="round" />
-            <line x1="8" y1="-8" x2="18" y2="-8" stroke={tierStyle.accent} strokeWidth="2.8" strokeLinecap="round" />
-            <circle cx="0" cy="-1" r="2" fill="#FFFFFF" />
-          </g>
-        )}
-
-        {level >= 9 && level < 13 && (
-          <g transform="translate(50, 48)">
-            <path
-              d="M -16,-6 L -10,-16 L 0,-8 L 10,-16 L 16,-6 L 12,12 L -12,12 Z"
-              fill="none"
-              stroke={tierStyle.highlight}
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-            />
-            <circle cx="0" cy="2" r="5.5" fill={tierStyle.accent} stroke="#000000" strokeWidth="1" />
-            <circle cx="0" cy="2" r="2" fill="#FFFFFF" />
-            <circle cx="-10" cy="-16" r="1.8" fill={tierStyle.highlight} />
-            <circle cx="10" cy="-16" r="1.8" fill={tierStyle.highlight} />
-            <path d="M -7,7 L 7,7" stroke="#000000" strokeWidth="2.5" strokeLinecap="round" />
-          </g>
-        )}
-
-        {level >= 13 && (
-          <g transform="translate(50, 47)">
-            <path
-              d="M -18,-10 L -12,-18 L -6,-10 L 0,-20 L 6,-10 L 12,-18 L 18,-10 L 14,14 L -14,14 Z"
-              fill="none"
-              stroke={tierStyle.accent}
-              strokeWidth="2.8"
-              strokeLinejoin="round"
-            />
-            <polygon points="0,-8 6,0 0,8 -6,0" fill={tierStyle.highlight} stroke="#000000" strokeWidth="0.6" />
-            <circle cx="-12" cy="-18" r="2.2" fill="#FFFFFF" stroke="#000000" strokeWidth="0.6" />
-            <circle cx="0" cy="-20" r="2.8" fill="#FFFFFF" stroke="#000000" strokeWidth="0.6" />
-            <circle cx="12" cy="-18" r="2.2" fill="#FFFFFF" stroke="#000000" strokeWidth="0.6" />
-            <circle cx="0" cy="0" r="2" fill="#EF4444" />
-          </g>
-        )}
-
-        {/* 頂部鉚釘金屬扣件 */}
-        <circle cx="50" cy="14" r="2.2" fill={tierStyle.gemColor} stroke="#000000" strokeWidth="1" />
-        <circle cx="24" cy="28" r="1.8" fill={tierStyle.accent} opacity="0.9" />
-        <circle cx="76" cy="28" r="1.8" fill={tierStyle.accent} opacity="0.9" />
-
-        {/* 底部段位星級 */}
-        <g transform="translate(50, 79)">
-          {Array.from({ length: tierStyle.stars }).map((_, idx) => {
-            const offset = (idx - (tierStyle.stars - 1) / 2) * 8.5;
-            return (
-              <polygon
-                key={idx}
-                points={`${offset}, -3.5 ${offset + 2.8}, 2 ${offset - 2.8}, 2`}
-                fill={tierStyle.accent}
-                stroke="#000000"
-                strokeWidth="0.6"
-              />
-            );
-          })}
-        </g>
+        <LevelSigil level={safeLevel} accent={look.accent} />
       </svg>
     </div>
   );

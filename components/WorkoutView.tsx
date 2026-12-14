@@ -3,15 +3,17 @@ import { WorkoutSession, ExerciseEntry, SetEntry, MuscleGroup } from '../types';
 import { 
   Plus, Minus, Trash2, Search, Save, PlusCircle, 
   Check, Target, ChevronRight, ChevronLeft, BookOpen, PlusSquare, Play, Timer,
-  Pause, RotateCcw, TrendingUp, LayoutGrid, X
+  Pause, RotateCcw, TrendingUp, X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { eachDayOfInterval, endOfWeek, format, isSameDay, startOfWeek } from 'date-fns';
 import { ExerciseSmallGif } from './ExerciseSmallGif';
 import { ExerciseGifDisplay } from './ExerciseGifDisplay';
 import { ExercisePrChart } from './ExercisePrChart';
 import { getMuscleGroup, getMuscleGroupDisplay, getExerciseMethod, EXERCISE_MEDIA_ALIASES } from '../utils/fitnessMath';
 import { AppContext } from '../App';
 import { lightTheme } from '../themeStyles';
+import { WeekDateStrip } from './WeekDateStrip';
 
 export const formatWorkoutDuration = (ms: number): string => {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -477,6 +479,57 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
     });
   }, [searchTerm]);
 
+  const [homeDate, setHomeDate] = useState(() => new Date());
+
+  const weekHome = useMemo(() => {
+    const history = context?.history || [];
+    const start = startOfWeek(new Date(), { weekStartsOn: 1 });
+    const days = eachDayOfInterval({ start, end: endOfWeek(start, { weekStartsOn: 1 }) });
+    const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+    const bars = days.map(day => {
+      const sessions = history.filter(item => isSameDay(new Date(item.startTime), day));
+      const volume = sessions.reduce((sum, item) => (
+        sum + item.exercises.reduce((exSum, ex) => (
+          exSum + ex.sets.reduce((setSum, set) => setSum + (set.completed ? (set.weight || 0) * (set.reps || 0) : 0), 0)
+        ), 0)
+      ), 0);
+      return {
+        key: format(day, 'yyyy-MM-dd'),
+        name: dayNames[day.getDay()],
+        date: day.getDate(),
+        volume,
+        isToday: isSameDay(day, new Date())
+      };
+    });
+    const lastTrained = new Map<string, number>();
+    const noteMuscle = (name: string, at: number) => {
+      const label = getMuscleGroupDisplay(getMuscleGroup(name)).cn;
+      const prev = lastTrained.get(label) || 0;
+      if (at > prev) lastTrained.set(label, at);
+    };
+    history.forEach(item => {
+      item.exercises.forEach(ex => {
+        if (ex.sets.some(set => set.completed)) noteMuscle(ex.name, item.endTime || item.startTime);
+      });
+    });
+    session?.exercises.forEach(ex => {
+      if (ex.sets.some(set => set.completed)) noteMuscle(ex.name, Date.now());
+    });
+    const recoveryHours = 48;
+    const trainedRecovery = new Map([...lastTrained.entries()].map(([name, at]) => {
+      const hours = Math.max(0, (Date.now() - at) / 3600000);
+      return [name, Math.min(100, Math.round((hours / recoveryHours) * 100))] as const;
+    }));
+    const muscles = ['胸部', '背部', '肩部', '腿部', '手臂', '核心']
+      .map(name => ({ name, pct: trainedRecovery.get(name) ?? 100 }))
+      .sort((a, b) => a.pct - b.pct)
+      .slice(0, 3);
+    const total = bars.reduce((sum, day) => sum + day.volume, 0);
+    const max = Math.max(1, ...bars.map(day => day.volume));
+    const markedDates = history.map(item => new Date(item.startTime));
+    return { bars, muscles, total, max, markedDates };
+  }, [context?.history, session]);
+
   if (!session) return null;
 
   const totalCompletedSets = session.exercises.reduce(
@@ -570,33 +623,99 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
           >
             {/* 一次訓練主操作卡片：未開始時顯示「開始訓練」，進行中顯示「本次訓練狀態」 */}
             {!session.isActive ? (
-              <div className="bg-black text-white rounded-[28px] p-5 shadow-md space-y-4">
-                <div className="space-y-1">
-                  <div className="text-xs text-white/60 font-bold">今日訓練</div>
-                  <h2 className="text-xl font-black tracking-tight leading-snug">
-                    開始你的下一次訓練
-                  </h2>
-                  <p className="text-xs text-white/65 leading-relaxed">
-                    開始訓練後自動計時，隨時加入動作並記錄組數與組間休息。
-                  </p>
+              <div className="space-y-4">
+                <WeekDateStrip
+                  selectedDate={homeDate}
+                  onSelect={setHomeDate}
+                  markedDates={weekHome.markedDates}
+                />
+
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => context?.openHistorySection?.('daily-average-volume')}
+                    className="bg-[#F5F5F7] rounded-[22px] p-3.5 min-h-[148px] text-left"
+                  >
+                    <div className="text-xs font-bold text-stone-500">本週訓練量</div>
+                    <div className="text-lg font-black text-black tabular-nums mt-1">{Math.round(weekHome.total).toLocaleString()} kg</div>
+                    <div className="h-14 flex items-end gap-1 mt-3">
+                      {weekHome.bars.map(day => (
+                        <div key={day.key} className="flex-1 flex flex-col items-center justify-end gap-1 h-full">
+                          <div
+                            className={`w-full rounded-md ${day.volume > 0 ? 'bg-black' : 'bg-black/10'}`}
+                            style={{ height: `${Math.max(day.volume > 0 ? 8 : 4, (day.volume / weekHome.max) * 36)}px` }}
+                          />
+                          <span className="text-[9px] font-bold text-stone-400">{day.name}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </button>
+                  <div className="bg-[#F5F5F7] rounded-[22px] p-3.5 min-h-[148px]">
+                    <div className="text-xs font-bold text-stone-500">肌肉恢復</div>
+                    <div className="mt-3 space-y-2.5">
+                      {weekHome.muscles.map(muscle => (
+                        <div key={muscle.name} className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-black text-black truncate">{muscle.name}</span>
+                          <span className="text-sm font-black text-[#3F6212] tabular-nums">{muscle.pct}%</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center justify-between px-0.5 pt-1">
+                  <h3 className="text-[17px] font-black text-black">我的課表</h3>
+                  <button
+                    type="button"
+                    onClick={() => context?.navigateTab?.('routines')}
+                    className="text-xs font-black text-stone-500"
+                  >
+                    全部
+                  </button>
+                </div>
+
+                {(context?.customRoutines || []).length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => context?.navigateTab?.('routines')}
+                    className="w-full text-left bg-[#F5F5F7] rounded-[22px] p-4"
+                  >
+                    <div className="text-sm font-black text-black">還沒有自訂課表</div>
+                    <div className="text-xs text-stone-500 mt-1">到課表頁挑一天，或建立自己的計畫。</div>
+                  </button>
+                ) : (
+                  <div className="space-y-2.5">
+                    {(context?.customRoutines || []).slice(0, 3).map(routine => (
+                      <button
+                        key={routine.id}
+                        type="button"
+                        onClick={() => context?.startRoutineWorkout(routine)}
+                        className="w-full text-left bg-[#F5F5F7] rounded-[22px] p-4 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[15px] font-black text-black truncate">{routine.name}</div>
+                          <div className="text-xs text-stone-500 mt-1">{routine.exercises.length} 個動作 · {routine.exercises.slice(0, 3).map(ex => ex.name).join('、')}</div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={onStartWorkout}
-                    className="flex-1 h-12 rounded-2xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm cursor-pointer"
+                    className="h-12 rounded-full bg-black text-white font-black text-sm active:scale-[0.98]"
                   >
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>開始訓練</span>
+                    自由訓練
                   </button>
                   <button
                     type="button"
                     onClick={() => context?.navigateTab?.('routines')}
-                    className="h-12 px-4 rounded-2xl bg-white/12 hover:bg-white/20 text-white font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer shrink-0"
+                    className="h-12 rounded-full bg-[#CCFF00] text-black font-black text-sm border border-black/10 active:scale-[0.98]"
                   >
-                    <LayoutGrid className="w-4 h-4 text-[#CCFF00]" />
-                    <span>選課表</span>
+                    選課表
                   </button>
                 </div>
               </div>
@@ -604,46 +723,38 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
               <div className="bg-white rounded-[28px] p-4 sm:p-5 border-2 border-black shadow-sm space-y-3.5">
                 {/* 進行中狀態列 */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-black text-[#CCFF00] flex items-center justify-center shrink-0">
-                      <Timer className={`w-5 h-5 ${timerStatus === 'running' ? 'animate-pulse' : ''}`} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-slate-500 leading-none truncate">
-                        {session.title || '訓練進行中'}
-                      </div>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-xl font-black text-slate-900 tabular-nums leading-none">
-                          {elapsedTime}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={timerStatus === 'running' ? pauseWorkoutTimer : (timerStatus === 'paused' ? resumeWorkoutTimer : startWorkoutTimer)}
-                          className="h-7 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-black text-slate-800 flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
-                        >
-                          {timerStatus === 'running' ? (
-                            <>
-                              <Pause className="w-3 h-3 fill-current" />
-                              <span>暫停</span>
-                            </>
-                          ) : (
-                            <>
-                              <Play className="w-3 h-3 fill-current" />
-                              <span>繼續</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-slate-500 leading-none">運動時間</div>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className="text-2xl font-black text-slate-900 tabular-nums leading-none">
+                        {elapsedTime}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={timerStatus === 'running' ? pauseWorkoutTimer : (timerStatus === 'paused' ? resumeWorkoutTimer : startWorkoutTimer)}
+                        className="h-7 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-black text-slate-800 flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                      >
+                        {timerStatus === 'running' ? (
+                          <>
+                            <Pause className="w-3 h-3 fill-current" />
+                            <span>暫停</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>繼續</span>
+                          </>
+                        )}
+                      </button>
                     </div>
                   </div>
 
                   <button
                     type="button"
                     onClick={handleAttemptFinish}
-                    className="h-11 px-4 rounded-xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-xs flex items-center gap-1.5 active:scale-95 transition-all shadow-xs shrink-0 cursor-pointer"
+                    className="h-11 px-4 rounded-xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-sm active:scale-95 transition-all shadow-xs shrink-0 cursor-pointer"
                   >
-                    <Save className="w-4 h-4 stroke-[2.5]" />
-                    <span>結束訓練</span>
+                    完成
                   </button>
                 </div>
 
