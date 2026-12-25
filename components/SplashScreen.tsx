@@ -1,20 +1,15 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 
-const Plate: React.FC<{ size: number }> = ({ size }) => (
-  <div
-    className="relative rounded-full"
-    style={{
-      width: size,
-      height: size,
-      background: 'radial-gradient(circle at 30% 26%, #F7FFB0 0%, #CCFF00 46%, #97C800 100%)',
-      boxShadow: '0 0 0 4px #7EAE00, 0 10px 22px rgba(204,255,0,0.32)'
-    }}
-  >
-    <div className="absolute inset-[16%] rounded-full border-[3px] border-black/20" />
-    <div className="absolute inset-[34%] rounded-full bg-black border-[3px] border-[#CCFF00]" />
-    <div className="absolute inset-0 rounded-full bg-gradient-to-br from-white/40 via-transparent to-black/10" />
-  </div>
+const LIME = '#C9FD03';
+
+const Capsule: React.FC<{
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}> = ({ x, y, width, height }) => (
+  <rect x={x} y={y} width={width} height={height} rx={width / 2} fill={LIME} />
 );
 
 export const SplashScreen: React.FC = () => {
@@ -23,90 +18,94 @@ export const SplashScreen: React.FC = () => {
       key="splash"
       initial={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       className="fixed inset-0 z-[1000] bg-black flex flex-col items-center justify-center overflow-hidden"
     >
-      <div className="relative w-[300px] h-[220px] flex items-center justify-center">
-        <motion.div
-          className="absolute inset-0 flex items-center justify-center"
-          initial={{ opacity: 1, scale: 1, rotate: 0 }}
-          animate={{ opacity: [1, 1, 0], scale: [1, 1, 0.38], rotate: [0, 0, -32] }}
-          transition={{ duration: 2.7, times: [0, 0.78, 1], ease: [0.22, 1, 0.36, 1] }}
+      <div className="relative w-[220px] h-[220px]">
+        <motion.svg
+          viewBox="0 0 1024 1024"
+          className="absolute inset-0 w-full h-full"
+          initial={{ opacity: 1 }}
+          animate={{ opacity: 0 }}
+          transition={{ delay: 1.85, duration: 0.28 }}
         >
-          <div className="flex items-center">
-            <motion.div
-              className="relative z-10 -mr-3"
-              initial={{ x: -180, opacity: 0, scale: 0.6 }}
-              animate={{ x: 0, opacity: 1, scale: 1 }}
-              transition={{ delay: 1.05, duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <Plate size={58} />
-            </motion.div>
-            <motion.div
-              className="relative z-20"
-              initial={{ x: -160, opacity: 0, rotate: -70, scale: 0.7 }}
-              animate={{ x: 0, opacity: 1, rotate: 0, scale: 1 }}
-              transition={{ delay: 0.32, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <Plate size={92} />
-            </motion.div>
-            <motion.div
-              className="relative z-0 h-[8px] w-[92px] -mx-3 rounded-full bg-gradient-to-b from-white via-[#E8E8ED] to-[#8E8E93]"
-              initial={{ scaleX: 0, opacity: 0 }}
-              animate={{ scaleX: 1, opacity: 1 }}
-              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+          <g transform="translate(503.7 516.8) rotate(41.26)">
+            <motion.rect
+              y={-33.5}
+              height={67}
+              rx={33.5}
+              fill={LIME}
+              initial={{ x: 0, width: 0, opacity: 0 }}
+              animate={{ x: -150, width: 300, opacity: 1 }}
+              transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
             />
-            <motion.div
-              className="relative z-20"
-              initial={{ x: 160, opacity: 0, rotate: 70, scale: 0.7 }}
-              animate={{ x: 0, opacity: 1, rotate: 0, scale: 1 }}
-              transition={{ delay: 0.32, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+
+            <motion.g
+              initial={{ x: -70, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              transition={{ delay: 0.28, duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
             >
-              <Plate size={92} />
-            </motion.div>
-            <motion.div
-              className="relative z-10 -ml-3"
-              initial={{ x: 180, opacity: 0, scale: 0.6 }}
-              animate={{ x: 0, opacity: 1, scale: 1 }}
-              transition={{ delay: 1.05, duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+              <Capsule x={-366} y={-139} width={78} height={278} />
+            </motion.g>
+            <motion.g
+              initial={{ x: 70, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              transition={{ delay: 0.28, duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
             >
-              <Plate size={58} />
-            </motion.div>
-          </div>
-          <motion.div
-            className="absolute w-[150px] h-[150px] rounded-full border border-[#CCFF00]/70"
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: [0.5, 1.8], opacity: [0, 0.5, 0] }}
-            transition={{ delay: 1.5, duration: 0.55, ease: 'easeOut' }}
-          />
-        </motion.div>
+              <Capsule x={288} y={-139} width={78} height={278} />
+            </motion.g>
+
+            <motion.g
+              initial={{ x: -90, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              transition={{ delay: 0.62, duration: 0.46, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <Capsule x={-268} y={-210.5} width={108} height={421} />
+            </motion.g>
+            <motion.g
+              initial={{ x: 90, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              transition={{ delay: 0.62, duration: 0.46, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <Capsule x={160} y={-210.5} width={108} height={421} />
+            </motion.g>
+
+            <motion.g
+              initial={{ x: -80, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              transition={{ delay: 0.98, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <Capsule x={-448} y={-82.5} width={72} height={165} />
+            </motion.g>
+            <motion.g
+              initial={{ x: 80, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              transition={{ delay: 0.98, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <Capsule x={376} y={-82.5} width={72} height={165} />
+            </motion.g>
+          </g>
+        </motion.svg>
 
         <motion.img
           src="/app-icon.png"
           alt="耶巴蒂"
-          className="relative w-[156px] h-[156px] rounded-[34px] object-cover shadow-[0_0_0_1px_rgba(255,255,255,0.12)]"
-          initial={{ scale: 0.4, rotate: -32, opacity: 0 }}
-          animate={{ scale: [0.4, 1.06, 1], rotate: [-32, 3, 0], opacity: [0, 1, 1] }}
-          transition={{ delay: 2.05, duration: 0.7, times: [0, 0.62, 1], ease: [0.22, 1, 0.36, 1] }}
+          className="absolute inset-0 w-full h-full object-contain"
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 1.85, duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
         />
       </div>
 
       <motion.div
-        className="mt-8 flex flex-col items-center"
-        initial={{ opacity: 0, y: 16 }}
+        className="mt-7 flex flex-col items-center gap-1"
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 2.45, duration: 0.4 }}
+        transition={{ delay: 2.15, duration: 0.38 }}
       >
-        <div className="text-[30px] tracking-tight text-white">耶巴蒂</div>
-        <div className="mt-1 text-[14px] tracking-[0.18em] text-white">Lightweight</div>
+        <div className="text-[22px] leading-none tracking-tight text-white">耶巴蒂</div>
+        <div className="text-[22px] leading-none tracking-tight text-white">Lightweight</div>
       </motion.div>
-
-      <motion.div
-        className="absolute bottom-[max(36px,env(safe-area-inset-bottom))] h-[3px] rounded-full bg-white"
-        initial={{ width: 0, opacity: 0 }}
-        animate={{ width: 72, opacity: 1 }}
-        transition={{ delay: 2.65, duration: 0.5, ease: 'easeInOut' }}
-      />
     </motion.div>
   );
 };
