@@ -169,7 +169,7 @@ const App: React.FC = () => {
     // 模擬載入與過場動畫時間
     const timer = setTimeout(() => {
       setShowSplash(false);
-    }, 3200);
+    }, 4300);
 
     const savedHistory = localStorage.getItem('ironlog_v3_history');
     if (savedHistory) setHistory(JSON.parse(savedHistory));

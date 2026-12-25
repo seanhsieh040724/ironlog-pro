@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect, useContext } from 'react';
 import { WorkoutSession, MuscleGroup, ExerciseEntry, SetEntry } from '../types';
 import { getMuscleGroupDisplay, getMuscleGroup, CORE_MUSCLE_GROUPS, CoreMuscleGroup, normalizeMuscleGroupToCore } from '../utils/fitnessMath';
-import { Activity, BarChart3, Trash2, CalendarDays, Timer, Save, ChevronLeft, ChevronRight, Clock, ArrowLeft, X, Loader2, Dumbbell, Trophy, Lock } from 'lucide-react';
+import { Activity, BarChart3, Trash2, CalendarDays, Save, ChevronLeft, ChevronRight, Clock, ArrowLeft, X, Loader2, Dumbbell, Trophy, Lock } from 'lucide-react';
 import { AppContext } from '../App';
 import { isSameDay, format, startOfWeek, endOfWeek, eachDayOfInterval, subWeeks, addWeeks, startOfMonth, endOfMonth, startOfYear } from 'date-fns';
 import { BodyMuscleMap, MuscleLoadInfo, LoadLevel, LEVEL_COLORS } from './BodyMuscleMap';
@@ -83,31 +83,59 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
     
     let totalMinutes = 0;
     let totalExercises: ExerciseEntry[] = [];
+    let totalSets = 0;
+    let totalVolume = 0;
     
     filteredHistory.forEach(s => {
       const beginTime = s.timerStartedAt || s.startTime;
       const doneTime = s.endTime || s.startTime;
       totalMinutes += Math.max(0, Math.round((doneTime - beginTime) / 60000));
       totalExercises = [...totalExercises, ...s.exercises];
+      s.exercises.forEach(ex => {
+        ex.sets.forEach(set => {
+          if (set.completed) {
+            totalSets += 1;
+            totalVolume += (set.weight || 0) * (set.reps || 0);
+          }
+        });
+      });
     });
 
     return {
       totalMinutes,
       totalExercises,
+      totalSets,
+      totalVolume: Math.round(totalVolume),
       sessionCount: filteredHistory.length
     };
   }, [filteredHistory]);
 
+  const dayExerciseItems = useMemo(
+    () => filteredHistory.flatMap(session => session.exercises.map(exercise => ({ sessionId: session.id, exercise }))),
+    [filteredHistory]
+  );
+
+  const combinedDaySession = useMemo<WorkoutSession | null>(() => {
+    if (filteredHistory.length === 0) return null;
+    const startTime = Math.min(...filteredHistory.map(session => session.startTime));
+    const endTime = Math.max(...filteredHistory.map(session => session.endTime || session.startTime));
+    return {
+      id: `day-${format(selectedDate, 'yyyy-MM-dd')}`,
+      startTime,
+      endTime,
+      title: `${format(selectedDate, 'M/d')} 訓練`,
+      exercises: filteredHistory.flatMap(session => session.exercises)
+    };
+  }, [filteredHistory, selectedDate]);
+
   const [confirmDelete, setConfirmDelete] = useState<{ sessionId: string, exerciseId: string } | null>(null);
-  const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState<string | null>(null);
+  const [confirmDeleteDay, setConfirmDeleteDay] = useState(false);
 
-  const handleDeleteSession = (sessionId: string) => {
-    setConfirmDeleteSessionId(sessionId);
-  };
-
-  const executeDeleteSession = (sessionId: string) => {
-    onUpdateHistory(prev => prev.filter(s => s.id !== sessionId));
-    setConfirmDeleteSessionId(null);
+  const executeDeleteDay = () => {
+    const daySessionIds = new Set(filteredHistory.map(session => session.id));
+    onUpdateHistory(prev => prev.filter(session => !daySessionIds.has(session.id)));
+    setConfirmDeleteDay(false);
+    setExpandedExerciseId(null);
   };
 
   const executeDeleteExercise = (sessionId: string, exerciseId: string) => {
@@ -340,172 +368,118 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
               <p className="text-[13px] text-slate-500">這天沒有訓練紀錄</p>
             </motion.div>
           ) : (
-            <div className="space-y-4">
-              {filteredHistory.length > 1 && (
-                <div className="px-3 flex items-center justify-between text-xs text-slate-500">
-                  <span>當日共 {filteredHistory.length} 次訓練</span>
-                  <span className="tabular-nums">
-                    總計 {dailyStats.totalMinutes} 分鐘 · {dailyStats.totalExercises.length} 項動作
-                  </span>
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              style={{ backgroundColor: lightTheme.bg }}
+              className="rounded-[22px] p-4 border border-black/8 space-y-4 shadow-sm relative overflow-hidden"
+            >
+              <div className="flex justify-between items-start gap-3">
+                <div className="min-w-0">
+                  <div className="text-[13px] text-slate-500">
+                    {format(selectedDate, 'M月d日')} 週{['日', '一', '二', '三', '四', '五', '六'][selectedDate.getDay()]}
+                  </div>
+                  <div className="mt-1 flex items-end gap-1.5">
+                    <span className="text-[28px] leading-none font-semibold tabular-nums text-slate-900">{dailyStats.totalMinutes}</span>
+                    <span className="text-[13px] text-slate-500 pb-0.5">分鐘</span>
+                  </div>
+                  <div className="mt-2 text-[13px] text-slate-600 tabular-nums">
+                    {dailyStats.totalExercises.length} 項動作 · {dailyStats.totalSets} 組
+                    {dailyStats.totalVolume > 0 ? ` · ${dailyStats.totalVolume.toLocaleString()} kg` : ''}
+                  </div>
                 </div>
-              )}
-
-              {filteredHistory.map((session, sessIdx) => {
-                const beginTime = session.timerStartedAt || session.startTime;
-                const doneTime = session.endTime || session.startTime;
-                const sessionMins = Math.max(0, Math.round((doneTime - beginTime) / 60000));
-                const completedSetsCount = session.exercises.reduce(
-                  (acc, ex) => acc + ex.sets.filter(s => s.completed).length,
-                  0
-                );
-                const sessionVolume = Math.round(
-                  session.exercises.reduce(
-                    (acc, ex) => acc + ex.sets.reduce((sAcc, s) => sAcc + (s.completed ? (s.weight || 0) * (s.reps || 0) : 0), 0),
-                    0
-                  )
-                );
-
-                return (
-                  <motion.div
-                    key={session.id}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    style={{ backgroundColor: lightTheme.bg }}
-                    className="rounded-[22px] p-4 border border-black/8 space-y-3 shadow-sm relative overflow-hidden"
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!combinedDaySession) return;
+                      const result = await shareWorkout(combinedDaySession);
+                      if (result === 'copied') context?.showToast('已複製訓練紀錄，可以貼給朋友', 'success');
+                      if (result === 'failed') context?.showToast('這個裝置現在無法分享', 'error');
+                    }}
+                    className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors active:scale-95"
+                    title="分享這天訓練"
+                    aria-label="分享這天訓練"
                   >
-                    {/* 單次訓練標頭 */}
-                    <div className="flex justify-between items-start gap-3">
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                          <span className="tabular-nums">
-                            {format(new Date(session.startTime), 'HH:mm')}
-                            {session.endTime && session.endTime > session.startTime
-                              ? ` – ${format(new Date(session.endTime), 'HH:mm')}`
-                              : ''}
-                          </span>
-                          {filteredHistory.length > 1 && (
-                            <>
-                              <span>·</span>
-                              <span>第 {filteredHistory.length - sessIdx} 次訓練</span>
-                            </>
-                          )}
-                        </div>
-                        <h4 style={{ color: lightTheme.text }} className="text-[17px] font-semibold leading-tight truncate">
-                          {session.title || `${format(new Date(session.startTime), 'MM/dd')} 訓練`}
-                        </h4>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 pt-0.5 tabular-nums">
-                          <span className="inline-flex items-center gap-1">
-                            <Timer className="w-3.5 h-3.5 text-slate-800" />
-                            {sessionMins} 分鐘
-                          </span>
-                          <span>·</span>
-                          <span>{session.exercises.length} 項動作</span>
-                          <span>·</span>
-                          <span>{completedSetsCount} 組</span>
-                          {sessionVolume > 0 && (
-                            <>
-                              <span>·</span>
-                              <span>{sessionVolume.toLocaleString()} kg</span>
-                            </>
-                          )}
-                        </div>
+                    <Share2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteDay(true)}
+                    className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 flex items-center justify-center transition-colors active:scale-95"
+                    title="刪除這天訓練紀錄"
+                    aria-label="刪除這天訓練紀錄"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2">
+                {dayExerciseItems.map(({ exercise }) => {
+                  const doneSets = exercise.sets.filter(set => set.completed);
+                  return (
+                    <button
+                      key={exercise.id}
+                      type="button"
+                      onClick={() => setExpandedExerciseId(prev => prev === exercise.id ? null : exercise.id)}
+                      className={`rounded-[12px] bg-[#F5F5F7] px-1.5 py-2 min-h-[78px] flex flex-col items-center text-center ${expandedExerciseId === exercise.id ? 'ring-2 ring-black/25' : ''}`}
+                    >
+                      <div className="w-8 h-8 rounded-[8px] overflow-hidden bg-white">
+                        <ExerciseSmallGif name={exercise.name} />
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="mt-1 text-[11px] leading-tight text-slate-900 line-clamp-2">{exercise.name}</div>
+                      <div className="text-[10px] text-slate-500 tabular-nums mt-0.5">
+                        {doneSets.length || exercise.sets.length} 組
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {dayExerciseItems.filter(item => item.exercise.id === expandedExerciseId).map(({ sessionId, exercise }) => (
+                <div key={exercise.id} className="rounded-[14px] bg-[#F5F5F7] p-3 space-y-2 relative">
+                  {confirmDelete?.exerciseId === exercise.id ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] text-slate-700">刪除這個動作？</span>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => executeDeleteExercise(sessionId, exercise.id)} className="text-[13px] text-red-600">確認</button>
+                        <button type="button" onClick={() => setConfirmDelete(null)} className="text-[13px] text-slate-500">取消</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <div className="text-[14px] font-semibold text-slate-900">{exercise.name}</div>
                         <button
                           type="button"
-                          onClick={async () => {
-                            const result = await shareWorkout(session);
-                            if (result === 'copied') context?.showToast('已複製訓練紀錄，可以貼給朋友', 'success');
-                            if (result === 'failed') context?.showToast('這個裝置現在無法分享', 'error');
-                          }}
-                          className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors active:scale-95"
-                          title="分享這次訓練"
-                          aria-label="分享這次訓練"
-                        >
-                          <Share2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSession(session.id)}
-                          className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 flex items-center justify-center transition-colors active:scale-95"
-                          title="刪除此訓練紀錄"
-                          aria-label="刪除此訓練紀錄"
+                          onClick={() => setConfirmDelete({ sessionId, exerciseId: exercise.id })}
+                          className="text-red-500"
+                          aria-label="刪除此動作"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
-                    </div>
+                      {(exercise.sets.some(set => set.completed) ? exercise.sets.filter(set => set.completed) : exercise.sets).map((set, sIdx) => (
+                        <div key={set.id} className="flex items-center justify-between text-[13px] tabular-nums">
+                          <span className="text-slate-500">第 {sIdx + 1} 組</span>
+                          <span>{set.weight} kg · {set.reps} 次</span>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              ))}
 
-                    {/* 一列最多四個動作，超過就換行 */}
-                    <div className="grid grid-cols-4 gap-2">
-                      {session.exercises.map(ex => {
-                        const doneSets = ex.sets.filter(set => set.completed);
-                        const topSet = doneSets[0] || ex.sets[0];
-                        return (
-                          <button
-                            key={ex.id}
-                            type="button"
-                            onClick={() => setExpandedExerciseId(prev => prev === ex.id ? null : ex.id)}
-                            className={`rounded-[14px] bg-[#F5F5F7] p-1.5 text-left ${expandedExerciseId === ex.id ? 'ring-2 ring-black/20' : ''}`}
-                          >
-                            <div className="w-full aspect-square rounded-[10px] overflow-hidden bg-white">
-                              <ExerciseSmallGif name={ex.name} />
-                            </div>
-                            <div className="mt-1 text-[11px] leading-tight text-slate-900 line-clamp-2">{ex.name}</div>
-                            <div className="text-[10px] text-slate-500 tabular-nums mt-0.5">
-                              {doneSets.length || ex.sets.length} 組
-                              {topSet ? ` · ${topSet.weight}kg` : ''}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {session.exercises.filter(ex => ex.id === expandedExerciseId).map(ex => (
-                      <div key={ex.id} className="rounded-[14px] bg-[#F5F5F7] p-3 space-y-2 relative">
-                        {confirmDelete?.exerciseId === ex.id ? (
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[13px] text-slate-700">刪除這個動作？</span>
-                            <div className="flex gap-2">
-                              <button type="button" onClick={() => executeDeleteExercise(session.id, ex.id)} className="text-[13px] text-red-600">確認</button>
-                              <button type="button" onClick={() => setConfirmDelete(null)} className="text-[13px] text-slate-500">取消</button>
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            <div className="flex items-center justify-between">
-                              <div className="text-[14px] font-semibold text-slate-900">{ex.name}</div>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDelete({ sessionId: session.id, exerciseId: ex.id })}
-                                className="text-red-500"
-                                aria-label="刪除此動作"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                            {ex.sets.map((set, sIdx) => (
-                              <div key={set.id} className="flex items-center justify-between text-[13px] tabular-nums">
-                                <span className="text-slate-500">#{sIdx + 1}</span>
-                                <span>{set.weight} kg · {set.reps} 次</span>
-                              </div>
-                            ))}
-                          </>
-                        )}
-                      </div>
-                    ))}
-
-                    <button
-                      type="button"
-                      onClick={() => onSaveAsRoutine(session)}
-                      style={{ backgroundColor: lightTheme.accent }}
-                      className="w-full h-11 text-black font-semibold rounded-[12px] text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm"
-                    >
-                      <Save className="w-4 h-4" /> 將本次訓練存為課表
-                    </button>
-                  </motion.div>
-                );
-              })}
-            </div>
+              <button
+                type="button"
+                onClick={() => combinedDaySession && onSaveAsRoutine(combinedDaySession)}
+                style={{ backgroundColor: lightTheme.accent }}
+                className="w-full h-11 text-black font-semibold rounded-[12px] text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm"
+              >
+                <Save className="w-4 h-4" /> 將這天訓練存為課表
+              </button>
+            </motion.div>
           )}
         </AnimatePresence>
       </div>
@@ -686,13 +660,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
 
       {/* 刪除整筆訓練紀錄的應用內確認彈窗 */}
       <AnimatePresence>
-        {confirmDeleteSessionId && (
+        {confirmDeleteDay && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/50 z-[1000] flex items-center justify-center p-5 backdrop-blur-sm"
-            onClick={() => setConfirmDeleteSessionId(null)}
+            onClick={() => setConfirmDeleteDay(false)}
           >
             <motion.div
               initial={{ scale: 0.95, y: 12 }}
@@ -705,22 +679,22 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history, selectedDate,
                 <Trash2 className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-black text-slate-900">刪除這次訓練紀錄？</h3>
+                <h3 className="text-base font-black text-slate-900">刪除這天的訓練紀錄？</h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  此動作無法復原，將會永久移除這筆訓練紀錄。
+                  此動作無法復原，將會永久移除這天的全部訓練紀錄。
                 </p>
               </div>
               <div className="flex gap-2.5 pt-1">
                 <button
                   type="button"
-                  onClick={() => setConfirmDeleteSessionId(null)}
+                  onClick={() => setConfirmDeleteDay(false)}
                   className="flex-1 h-11 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs cursor-pointer"
                 >
                   取消
                 </button>
                 <button
                   type="button"
-                  onClick={() => executeDeleteSession(confirmDeleteSessionId)}
+                  onClick={() => executeDeleteDay()}
                   className="flex-1 h-11 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-sm cursor-pointer"
                 >
                   確認刪除
