@@ -22,12 +22,10 @@ export const SplashScreen: React.FC = () => {
       className="fixed inset-0 z-[1000] bg-black flex flex-col items-center justify-center overflow-hidden"
     >
       <div className="relative w-[220px] h-[220px]">
-        <motion.svg
+        <svg
           viewBox="0 0 1024 1024"
           className="absolute inset-0 w-full h-full"
-          initial={{ opacity: 1 }}
-          animate={{ opacity: 0 }}
-          transition={{ delay: 1.85, duration: 0.28 }}
+          aria-label="耶巴蒂"
         >
           <g transform="translate(503.7 516.8) rotate(41.26)">
             <motion.rect
@@ -85,26 +83,17 @@ export const SplashScreen: React.FC = () => {
               <Capsule x={376} y={-82.5} width={72} height={165} />
             </motion.g>
           </g>
-        </motion.svg>
-
-        <motion.img
-          src="/app-icon.png"
-          alt="耶巴蒂"
-          className="absolute inset-0 w-full h-full object-contain"
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 1.85, duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        />
+        </svg>
       </div>
 
       <motion.div
-        className="mt-7 flex flex-col items-center gap-1"
+        className="mt-7 flex flex-col items-center gap-1.5"
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 2.15, duration: 0.38 }}
+        transition={{ delay: 1.5, duration: 0.38 }}
       >
-        <div className="text-[22px] leading-none tracking-tight text-white">耶巴蒂</div>
-        <div className="text-[22px] leading-none tracking-tight text-white">Lightweight</div>
+        <div className="text-[28px] leading-none tracking-tight text-white">耶巴蒂！</div>
+        <div className="text-[28px] leading-none tracking-tight text-white">Lightweight!</div>
       </motion.div>
     </motion.div>
   );
