@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useContext, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Trophy, Copy, Check, X, Sparkles, ListCollapse, Edit3, CheckCircle2, ArrowLeft
+  Trophy, Copy, Check, X, Sparkles, ListCollapse, Edit3, CheckCircle2, ArrowLeft, Share2
 } from 'lucide-react';
+import { shareWorkout } from '../utils/shareWorkout';
 import { WorkoutSession } from '../types';
 import { AppContext } from '../App';
 
@@ -307,11 +308,15 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={handleCopy}
+                  onClick={async () => {
+                    const result = await shareWorkout(session);
+                    if (result === 'copied') context?.showToast('已複製訓練紀錄，可以貼給朋友', 'success');
+                    if (result === 'failed') context?.showToast('這個裝置現在無法分享', 'error');
+                  }}
                   className="flex-1 min-h-[46px] bg-slate-900 text-white hover:bg-black active:scale-[0.98] rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
                 >
-                  {copied ? <Check className="w-4 h-4 text-[#CCFF00]" /> : <Copy className="w-4 h-4" />}
-                  <span>{copied ? '已複製日誌' : '複製日誌'}</span>
+                  <Share2 className="w-4 h-4" />
+                  <span>分享訓練</span>
                 </button>
               </div>
             </>

@@ -56,6 +56,7 @@ export interface BodyMetric {
   age: number;
   gender: 'male' | 'female';
   bodyFat?: number;
+  muscleMass?: number;
 }
 
 export interface UserGoal {
@@ -93,7 +94,7 @@ export interface Achievement {
   exerciseName?: string;
 }
 
-export type AppTab = 'routines' | 'history' | 'workout' | 'diet' | 'community' | 'settings' | 'achievements';
+export type AppTab = 'routines' | 'history' | 'workout' | 'diet' | 'community' | 'settings' | 'achievements' | 'profile';
 
 export type SubscriptionStatus = 
   | 'inactive'

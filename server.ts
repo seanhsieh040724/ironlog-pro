@@ -7,6 +7,7 @@ import {
   handleCoachChat,
   handleDietSuggestions,
   handleFoodAnalysis,
+  handleFoodTextAnalysis,
 } from "./server/aiHandlers";
 
 const app = express();
@@ -76,12 +77,12 @@ app.post("/api/diet/analysis", async (req, res) => {
       return res.status(429).json({ error: limitCheck.message });
     }
 
-    const { image } = req.body || {};
-    if (!image) {
-      return res.status(400).json({ error: "未提供圖片資料" });
+    const { image, description } = req.body || {};
+    if (!image && !description) {
+      return res.status(400).json({ error: "未提供圖片或文字" });
     }
 
-    const text = await handleFoodAnalysis(image);
+    const text = image ? await handleFoodAnalysis(image) : await handleFoodTextAnalysis(description);
     return res.json({ text });
   } catch (error: any) {
     console.error("Diet analysis API route error:", error?.message || error);

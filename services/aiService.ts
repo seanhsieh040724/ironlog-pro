@@ -447,6 +447,20 @@ export const parseFoodAnalysisResult = (text: string): ParsedFoodNutrition => {
   };
 };
 
+export const analyzeFoodText = async (description: string): Promise<string> => {
+  try {
+    const { ok, data } = await fetchJsonWithRetry('/api/diet/analysis', { description });
+    if (!ok) {
+      return data?.error || "食物文字分析失敗，請確認網路連線或稍後再試。";
+    }
+    const rawText = data?.text || "食物文字分析失敗，請確認網路連線或稍後再試。";
+    return sanitizeFoodAnalysisText(rawText);
+  } catch (error) {
+    console.warn("analyzeFoodText fetch error:", error);
+    return "食物文字分析失敗，請確認網路連線或稍後再試。";
+  }
+};
+
 export const analyzeFoodImage = async (base64Image: string): Promise<string> => {
   try {
     const { ok, data } = await fetchJsonWithRetry('/api/diet/analysis', { image: base64Image });

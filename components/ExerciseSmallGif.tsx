@@ -71,6 +71,9 @@ export const ExerciseSmallGif: React.FC<ExerciseSmallGifProps> = ({ name }) => {
           src={posterUrl}
           alt={cleanName}
           className="w-full h-full object-cover select-none block"
+          ref={(node) => {
+            if (node?.complete && node.naturalWidth > 0) setPosterLoading(false);
+          }}
           onLoad={() => setPosterLoading(false)}
           onError={() => {
             console.warn(`[IronLog SmallMedia] Failed to load poster for MP4 exercise "${cleanName}".`);
@@ -111,6 +114,9 @@ export const ExerciseSmallGif: React.FC<ExerciseSmallGifProps> = ({ name }) => {
           src={currentSrc}
           alt={cleanName}
           className="w-full h-full object-cover"
+          ref={(node) => {
+            if (node?.complete && node.naturalWidth > 0) handleGifLoad();
+          }}
           onLoad={handleGifLoad}
           onError={handleGifError}
           referrerPolicy="no-referrer"

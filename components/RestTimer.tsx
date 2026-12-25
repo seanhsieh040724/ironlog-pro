@@ -22,6 +22,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
   const finishedRef = useRef(false);
 
   const scheduleNativeNotification = useCallback((seconds: number) => {
+    if (localStorage.getItem('ironlog_notifications_enabled') === '0') return;
     if (window.webkit?.messageHandlers?.notificationHandler) {
       window.webkit.messageHandlers.notificationHandler.postMessage({
         action: 'schedule',
@@ -51,7 +52,8 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
     } catch {
       // 部分瀏覽器不允許震動
     }
-    if (!window.webkit?.messageHandlers?.notificationHandler && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    const notificationsEnabled = localStorage.getItem('ironlog_notifications_enabled') !== '0';
+    if (notificationsEnabled && !window.webkit?.messageHandlers?.notificationHandler && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
         new Notification('耶巴蒂', { body: '組間休息結束！該開始下一組了！' });
       } catch {
@@ -156,50 +158,58 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
             paddingBottom: 'env(safe-area-inset-bottom, 0px)'
           }}
         >
-          <div className="px-6 pt-6 text-center">
-            <div className="text-sm font-bold text-stone-500">組間休息</div>
-            <div className="text-[28px] font-black text-black mt-1">
-              {finished ? '休息結束' : isPaused ? '已暫停' : '休息中'}
-            </div>
+          <div className="px-4 pt-3 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={handleDismiss}
+              className="h-10 px-2 text-[17px] text-slate-800"
+            >
+              關閉
+            </button>
+            <div className="text-[17px] font-semibold text-black">計時器</div>
+            <div className="w-12" />
           </div>
 
           <div className="flex-1 flex flex-col items-center justify-center px-6">
-            <div className="relative w-[280px] h-[280px]">
+            <div className="text-[15px] text-slate-500 mb-5">
+              {finished ? '休息結束' : isPaused ? '已暫停' : '組間休息'}
+            </div>
+            <div className="relative w-[260px] h-[260px]">
               <svg viewBox="0 0 280 280" className="w-full h-full -rotate-90">
-                <circle cx="140" cy="140" r={radius} fill="none" stroke="#F5F5F7" strokeWidth="14" />
+                <circle cx="140" cy="140" r={radius} fill="none" stroke="#E5E5EA" strokeWidth="8" />
                 <circle
                   cx="140"
                   cy="140"
                   r={radius}
                   fill="none"
-                  stroke={finished ? '#82CC00' : '#CCFF00'}
-                  strokeWidth="14"
+                  stroke="#1D1D1F"
+                  strokeWidth="8"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
                   strokeDashoffset={dashOffset}
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <div className="text-[64px] leading-none font-black text-black tabular-nums tracking-tight">
+                <div className="text-[64px] leading-none font-light text-black tabular-nums tracking-tight">
                   {formatTime(timeLeft)}
                 </div>
-                <div className="text-xs font-bold text-stone-400 mt-3">
+                <div className="text-[13px] text-slate-400 mt-3">
                   {finished ? '時間到' : '剩餘時間'}
                 </div>
               </div>
             </div>
 
             {!finished && (
-              <div className="grid grid-cols-4 gap-2 w-full max-w-xs mt-8">
+              <div className="flex items-center justify-center gap-2 mt-8">
                 {PRESET_OPTIONS.map(seconds => (
                   <button
                     key={seconds}
                     type="button"
                     onClick={() => startCountdown(seconds)}
-                    className={`h-10 rounded-full text-xs font-black border ${
+                    className={`h-9 px-3 rounded-full text-[13px] ${
                       configSeconds === seconds
-                        ? 'bg-black text-[#CCFF00] border-black'
-                        : 'bg-[#F5F5F7] text-slate-700 border-transparent'
+                        ? 'bg-black text-white'
+                        : 'bg-[#F2F2F7] text-slate-700'
                     }`}
                   >
                     {seconds}秒
@@ -209,32 +219,36 @@ export const RestTimer: React.FC<RestTimerProps> = ({ active, seconds: initialSe
             )}
           </div>
 
-          <div className="px-6 pb-8">
+          <div className="px-6 pb-10">
             {finished ? (
               <button
                 type="button"
                 onClick={handleDismiss}
-                className="w-full h-14 rounded-full bg-[#CCFF00] text-black text-base font-black border border-black/10 active:scale-[0.98]"
+                className="w-full h-12 rounded-[12px] bg-black text-white text-[17px] active:opacity-80"
               >
-                回到訓練
+                完成
               </button>
             ) : (
-              <div className="flex items-center justify-center gap-10">
+              <div className="flex items-center justify-center gap-16">
                 <button
                   type="button"
                   onClick={handleDismiss}
-                  className="w-[76px] h-[76px] rounded-full bg-[#F5F5F7] text-slate-800 flex flex-col items-center justify-center gap-1 active:scale-95"
+                  className="flex flex-col items-center gap-2"
                 >
-                  <X className="w-6 h-6" />
-                  <span className="text-[11px] font-black">取消</span>
+                  <span className="w-[72px] h-[72px] rounded-full bg-[#F2F2F7] text-slate-800 flex items-center justify-center">
+                    <X className="w-6 h-6" />
+                  </span>
+                  <span className="text-[13px] text-slate-600">取消</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleTogglePause}
-                  className="w-[76px] h-[76px] rounded-full bg-black text-white flex flex-col items-center justify-center gap-1 active:scale-95"
+                  className="flex flex-col items-center gap-2"
                 >
-                  {isPaused ? <Play className="w-6 h-6 fill-current" /> : <Pause className="w-6 h-6 fill-current" />}
-                  <span className="text-[11px] font-black">{isPaused ? '繼續' : '暫停'}</span>
+                  <span className="w-[72px] h-[72px] rounded-full bg-black text-white flex items-center justify-center">
+                    {isPaused ? <Play className="w-6 h-6 fill-current" /> : <Pause className="w-6 h-6 fill-current" />}
+                  </span>
+                  <span className="text-[13px] text-slate-600">{isPaused ? '繼續' : '暫停'}</span>
                 </button>
               </div>
             )}

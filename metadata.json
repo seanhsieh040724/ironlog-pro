@@ -8,7 +8,7 @@
   "theme_color": "#FFFFFF",
   "icons": [
     {
-      "src": "https://i.postimg.cc/P5H3QSkC/Gemini-Generated-Image-38bzpo38bzpo38bz.png",
+      "src": "/app-icon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

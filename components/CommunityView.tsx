@@ -144,7 +144,7 @@ export const CommunityView: React.FC = () => {
 
   return (
     <div className="space-y-4 pb-36 px-0.5">
-      <h1 className="text-[28px] font-black tracking-tight text-black pt-1">排行榜</h1>
+      <h1 className="text-[28px] font-black tracking-tight text-black pt-1">社群</h1>
 
       <section className="bg-[#F5F5F7] rounded-[28px] p-5 space-y-4">
         <h2 className="text-lg font-black text-black">朋友</h2>

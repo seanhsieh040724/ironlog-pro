@@ -2,6 +2,7 @@ import {
   checkRateLimit,
   getClientIp,
   handleFoodAnalysis,
+  handleFoodTextAnalysis,
 } from "../../server/aiHandlers";
 
 export default async function handler(req: any, res: any) {
@@ -44,12 +45,12 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    const { image } = body || {};
-    if (!image) {
-      return res.status(400).json({ error: "未提供圖片資料" });
+    const { image, description } = body || {};
+    if (!image && !description) {
+      return res.status(400).json({ error: "未提供圖片或文字" });
     }
 
-    const text = await handleFoodAnalysis(image);
+    const text = image ? await handleFoodAnalysis(image) : await handleFoodTextAnalysis(description);
     return res.status(200).json({ text });
   } catch (error: any) {
     console.error("[Vercel /api/diet/analysis] Error:", error?.message || error);

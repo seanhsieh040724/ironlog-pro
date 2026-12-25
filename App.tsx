@@ -9,8 +9,12 @@ import { RestTimer } from './components/RestTimer';
 import { CalendarStrip } from './components/CalendarStrip';
 import { WorkoutSummaryModal } from './components/WorkoutSummaryModal';
 import { AchievementsView } from './components/AchievementsView';
+import { ProfileView } from './components/ProfileView';
 import { AppTab, WorkoutSession, BodyMetric, UserGoal, RoutineTemplate } from './types';
-import { Dumbbell, History, LayoutGrid, Apple, Users, Settings, Calendar } from 'lucide-react';
+import { Dumbbell, History, LayoutGrid, MessageCircle, User, Calendar } from 'lucide-react';
+import { useEntitlement } from './services/storeKitBridge';
+import { RankTierEmblem } from './components/AchievementBadges';
+import { ProPaywall } from './components/ProPaywall';
 import { WeekDateStrip } from './components/WeekDateStrip';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format, isSameDay } from 'date-fns';
@@ -18,8 +22,8 @@ import { ContainerStyle, lightTheme } from './themeStyles';
 import { isNativeStoreKitAvailable, getCurrentEntitlements } from './utils/storeKit';
 import { triggerHapticSuccess } from './utils/feedback';
 import { evaluateAllAchievements, calculateUserLevel } from './utils/achievements';
-import { RankTierEmblem } from './components/AchievementBadges';
 import { OnboardingView } from './components/OnboardingView';
+import { SplashScreen } from './components/SplashScreen';
 
 export interface AppContextType {
   history: WorkoutSession[];
@@ -40,6 +44,8 @@ export interface AppContextType {
 export const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const App: React.FC = () => {
+  const entitlement = useEntitlement();
+  const [showProPaywall, setShowProPaywall] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('workout');
   const [isExerciseDetailOpen, setIsExerciseDetailOpen] = useState(false);
   const [history, setHistory] = useState<WorkoutSession[]>([]);
@@ -163,7 +169,7 @@ const App: React.FC = () => {
     // 模擬載入與過場動畫時間
     const timer = setTimeout(() => {
       setShowSplash(false);
-    }, 2500);
+    }, 3200);
 
     const savedHistory = localStorage.getItem('ironlog_v3_history');
     if (savedHistory) setHistory(JSON.parse(savedHistory));
@@ -423,76 +429,7 @@ const App: React.FC = () => {
     <AppContext.Provider value={contextValue}>
       <AnimatePresence mode="wait">
         {showSplash ? (
-          <motion.div
-            key="splash"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0, scale: 1.1, filter: 'blur(10px)' }}
-            transition={{ duration: 0.8, ease: [0.43, 0.13, 0.23, 0.96] }}
-            className="fixed inset-0 z-[1000] flex flex-col items-center justify-center bg-white"
-          >
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ 
-                duration: 1.2, 
-                ease: [0.23, 1, 0.32, 1]
-              }}
-              className="relative"
-            >
-              {/* iOS Style App Icon */}
-              <div className="w-32 h-32 bg-white rounded-[28px] flex items-center justify-center shadow-[0_20px_40px_rgba(0,0,0,0.1)] border border-black/5 relative overflow-hidden">
-                <img 
-                  src="https://i.postimg.cc/P5H3QSkC/Gemini-Generated-Image-38bzpo38bzpo38bz.png" 
-                  alt="App Icon" 
-                  className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent pointer-events-none" />
-              </div>
-              
-              <motion.div 
-                animate={{ 
-                  scale: [1, 1.15, 1],
-                  opacity: [0.2, 0.4, 0.2]
-                }}
-                transition={{ 
-                  duration: 3, 
-                  repeat: Infinity,
-                  ease: "easeInOut"
-                }}
-                className="absolute inset-0 bg-[#CCFF00] rounded-[28px] -z-10 blur-3xl"
-              />
-            </motion.div>
-            
-            <motion.div
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.6, duration: 0.8 }}
-              className="mt-12 flex flex-col items-center"
-            >
-              <div className="inline-flex flex-col items-stretch gap-6">
-                <h1 className="text-3xl font-black tracking-tight text-black leading-none text-center">
-                  開始今天的訓練吧!
-                </h1>
-                <p className="text-3xl font-black text-black uppercase tracking-tight text-center leading-none">
-                  耶巴蒂 LightWeight!
-                </p>
-              </div>
-            </motion.div>
-
-            <motion.div 
-              initial={{ width: 0 }}
-              animate={{ width: 120 }}
-              transition={{ delay: 0.8, duration: 1.2, ease: "easeInOut" }}
-              className="h-1 bg-black/5 rounded-full mt-12 overflow-hidden"
-            >
-              <motion.div 
-                animate={{ x: [-120, 120] }}
-                transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
-                className="w-1/2 h-full bg-[#CCFF00]"
-              />
-            </motion.div>
-          </motion.div>
+          <SplashScreen />
         ) : showOnboarding ? (
           <OnboardingView preview={previewOnboarding} onDone={() => setShowOnboarding(false)} />
         ) : (
@@ -522,40 +459,33 @@ const App: React.FC = () => {
             >
               {/* 頂部緊湊標頭：僅於主頁總覽顯示，進入動作詳情時隱藏以釋放垂直空間 */}
               {activeTab === 'workout' && !isExerciseDetailOpen && (
-                <div className="flex items-center justify-between mb-4 px-0.5 gap-2">
-                  <div className="min-w-0">
-                    <h1 style={{ color: lightTheme.text }} className="text-xl sm:text-2xl font-black tracking-tight leading-none truncate">
-                      {(() => {
-                        const d = new Date();
-                        const weekDays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
-                        return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${weekDays[d.getDay()]}`;
-                      })()}
-                    </h1>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {/* 等級與成就入口 */}
-                    <button 
-                      onClick={() => handleTabClick('achievements')}
-                      className="flex items-center gap-1.5 pl-1.5 pr-2.5 h-10 rounded-xl bg-white border border-slate-200/90 hover:border-black/25 hover:bg-slate-50 active:scale-95 transition-all shadow-2xs shrink-0 cursor-pointer"
-                      aria-label={`查看鋼鐵成就系統 - 目前等級 ${userLevel.levelFormatted}`}
-                      title={`成就殿堂 · 目前等級 ${userLevel.levelFormatted} (${userLevel.title})`}
-                    >
-                      <RankTierEmblem level={userLevel.level} size="xs" />
-                      <span className="text-xs font-black tracking-tight text-slate-900 font-mono tabular-nums">
-                        {userLevel.levelFormatted}
-                      </span>
-                    </button>
-
-                    {/* 設定入口（從底部移至頂部右上角，讓底部分頁精簡為 5 個） */}
+                <div className="flex items-center justify-between mb-3 px-0.5 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleTabClick('achievements')}
+                    className="flex items-center gap-1.5 text-slate-900"
+                    aria-label={`查看成就，目前等級 ${userLevel.levelFormatted}`}
+                  >
+                    <RankTierEmblem level={userLevel.level} size="xs" />
+                    <span className="text-[15px] font-semibold tabular-nums">{userLevel.levelFormatted}</span>
+                  </button>
+                  <div className="flex items-center gap-2">
+                    {!entitlement.isPro && (
+                      <button
+                        type="button"
+                        onClick={() => setShowProPaywall(true)}
+                        className="h-8 px-3 rounded-full bg-white text-[12px] font-semibold text-[#3F6212] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                      >
+                        升級
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => handleTabClick('settings')}
-                      className="w-10 h-10 rounded-xl bg-white border border-slate-200/90 hover:border-black/25 hover:bg-slate-50 active:scale-95 transition-all shadow-2xs flex items-center justify-center text-slate-800 shrink-0 cursor-pointer"
-                      aria-label="設定"
-                      title="設定"
+                      onClick={() => handleTabClick('history')}
+                      className="w-9 h-9 rounded-full bg-white flex items-center justify-center text-slate-800 shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                      aria-label="開啟訓練紀錄"
                     >
-                      <Settings className="w-5 h-5" />
+                      <Calendar className="w-5 h-5" />
                     </button>
                   </div>
                 </div>
@@ -641,9 +571,10 @@ const App: React.FC = () => {
                       setActiveTab('history');
                     }}
                   />}
-                  {activeTab === 'diet' && <DietView />}
+                  {activeTab === 'diet' && <DietView onBack={() => handleTabClick('workout')} />}
                   {activeTab === 'community' && <CommunityView />}
-                  {activeTab === 'settings' && <SettingsView onBack={() => handleTabClick('workout')} />}
+                  {activeTab === 'settings' && <SettingsView onBack={() => handleTabClick('profile')} />}
+                  {activeTab === 'profile' && <ProfileView />}
                   {activeTab === 'achievements' && <AchievementsView onBack={() => handleTabClick('workout')} />}
                 </motion.div>
               </AnimatePresence>
@@ -660,9 +591,9 @@ const App: React.FC = () => {
             >
               <TabButton active={activeTab === 'routines'} onClick={() => handleTabClick('routines')} icon={<LayoutGrid />} label="課表" />
               <TabButton active={activeTab === 'history'} onClick={() => handleTabClick('history')} icon={<History />} label="歷史" />
-              <TabButton active={activeTab === 'workout'} onClick={() => handleTabClick('workout')} icon={<Dumbbell />} label="訓練" />
-              <TabButton active={activeTab === 'diet'} onClick={() => handleTabClick('diet')} icon={<Apple />} label="飲食" />
-              <TabButton active={activeTab === 'community'} onClick={() => handleTabClick('community')} icon={<Users />} label="社群" />
+              <TabButton active={activeTab === 'workout' || activeTab === 'diet'} onClick={() => handleTabClick('workout')} icon={<Dumbbell />} label="訓練" />
+              <TabButton active={activeTab === 'community'} onClick={() => handleTabClick('community')} icon={<MessageCircle />} label="社群" />
+              <TabButton active={activeTab === 'profile' || activeTab === 'settings'} onClick={() => handleTabClick('profile')} icon={<User />} label="個人資料" />
             </nav>
 
             {/* 全域輕提示 Toast */}
@@ -691,6 +622,13 @@ const App: React.FC = () => {
               active={restTimer.active} 
               seconds={restTimer.seconds} 
               onClose={() => setRestTimer(prev => ({ ...prev, active: false }))} 
+            />
+
+            <ProPaywall
+              isOpen={showProPaywall}
+              onClose={() => setShowProPaywall(false)}
+              featureTitle="耶巴蒂 Pro"
+              featureDescription="升級後可使用本週報告、肌群訓練容量分佈，以及 AI 飲食辨識。"
             />
 
             <AnimatePresence>
@@ -727,7 +665,7 @@ const TabButton = ({ active, onClick, icon, label }: any) => (
     <div className={`px-3 py-1 rounded-xl transition-all ${active ? 'bg-[#CCFF00] text-black shadow-2xs' : 'text-stone-500'}`}>
       {React.cloneElement(icon, { className: `w-5 h-5 ${active ? 'stroke-[2.5]' : 'stroke-2'}` })}
     </div>
-    <span className={`text-[11px] tracking-tight leading-tight whitespace-nowrap pb-0.5 transition-all ${active ? 'text-black font-black' : 'text-black/60 font-bold'}`}>
+    <span className={`text-[10px] tracking-tight leading-tight whitespace-nowrap pb-0.5 transition-all ${active ? 'text-black font-black' : 'text-black/60 font-bold'}`}>
       {label}
     </span>
   </button>

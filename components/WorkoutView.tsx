@@ -3,7 +3,7 @@ import { WorkoutSession, ExerciseEntry, SetEntry, MuscleGroup } from '../types';
 import { 
   Plus, Minus, Trash2, Search, Save, PlusCircle, 
   Check, Target, ChevronRight, ChevronLeft, BookOpen, PlusSquare, Play, Timer,
-  Pause, RotateCcw, TrendingUp, X
+  Pause, RotateCcw, TrendingUp, X, Clock
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { eachDayOfInterval, endOfWeek, format, isSameDay, startOfWeek } from 'date-fns';
@@ -14,6 +14,7 @@ import { getMuscleGroup, getMuscleGroupDisplay, getExerciseMethod, EXERCISE_MEDI
 import { AppContext } from '../App';
 import { lightTheme } from '../themeStyles';
 import { WeekDateStrip } from './WeekDateStrip';
+import { TodayMealsCard } from './TodayMealsCard';
 
 export const formatWorkoutDuration = (ms: number): string => {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -480,6 +481,11 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
   }, [searchTerm]);
 
   const [homeDate, setHomeDate] = useState(() => new Date());
+  const [libraryOpen, setLibraryOpen] = useState(false);
+
+  useEffect(() => {
+    if (!session?.isActive) setLibraryOpen(false);
+  }, [session?.isActive]);
 
   const weekHome = useMemo(() => {
     const history = context?.history || [];
@@ -527,8 +533,44 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
     const total = bars.reduce((sum, day) => sum + day.volume, 0);
     const max = Math.max(1, ...bars.map(day => day.volume));
     const markedDates = history.map(item => new Date(item.startTime));
-    return { bars, muscles, total, max, markedDates };
+    const weekSessions = history.filter(item => item.startTime >= start.getTime());
+    const weekMinutes = weekSessions.reduce((sum, item) => {
+      const begin = item.timerStartedAt || item.startTime;
+      const done = item.endTime || item.startTime;
+      return sum + Math.max(0, Math.round((done - begin) / 60000));
+    }, 0);
+    return { bars, muscles, total, max, markedDates, weekSessions: weekSessions.length, weekMinutes };
   }, [context?.history, session]);
+
+  const featuredRoutine = context?.customRoutines?.[0];
+  const previewExercises = useMemo(() => {
+    const names: string[] = [];
+    const pushName = (name: string) => {
+      if (name && !names.includes(name)) names.push(name);
+    };
+    [...(context?.history || [])].reverse().forEach(item => item.exercises.forEach(ex => pushName(ex.name)));
+    featuredRoutine?.exercises.forEach(item => pushName(item.name));
+    ['槓鈴平板臥推', '高位下拉', '槓鈴深蹲', '坐姿啞鈴肩推', '槓鈴彎舉'].forEach(pushName);
+    return names.slice(0, 5);
+  }, [context?.history, featuredRoutine]);
+  const featuredExercises = previewExercises;
+  const latestWeight = context?.bodyMetrics?.[0];
+  const progressPhotos = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('ironlog_progress_photos') || '{}') as { before?: string; now?: string };
+    } catch {
+      return {};
+    }
+  })();
+  const userName = localStorage.getItem('ironlog_user_name') || '';
+
+  const startSelfLog = () => {
+    setLibraryOpen(true);
+    onStartWorkout();
+    requestAnimationFrame(() => {
+      document.getElementById('exercise-library')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   if (!session) return null;
 
@@ -623,101 +665,150 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
           >
             {/* 一次訓練主操作卡片：未開始時顯示「開始訓練」，進行中顯示「本次訓練狀態」 */}
             {!session.isActive ? (
-              <div className="space-y-4">
+              <div className="space-y-3 pb-16">
                 <WeekDateStrip
                   selectedDate={homeDate}
                   onSelect={setHomeDate}
                   markedDates={weekHome.markedDates}
                 />
 
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => context?.openHistorySection?.('daily-average-volume')}
-                    className="bg-[#F5F5F7] rounded-[22px] p-3.5 min-h-[148px] text-left"
-                  >
-                    <div className="text-xs font-bold text-stone-500">本週訓練量</div>
-                    <div className="text-lg font-black text-black tabular-nums mt-1">{Math.round(weekHome.total).toLocaleString()} kg</div>
-                    <div className="h-14 flex items-end gap-1 mt-3">
-                      {weekHome.bars.map(day => (
-                        <div key={day.key} className="flex-1 flex flex-col items-center justify-end gap-1 h-full">
-                          <div
-                            className={`w-full rounded-md ${day.volume > 0 ? 'bg-black' : 'bg-black/10'}`}
-                            style={{ height: `${Math.max(day.volume > 0 ? 8 : 4, (day.volume / weekHome.max) * 36)}px` }}
-                          />
-                          <span className="text-[9px] font-bold text-stone-400">{day.name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </button>
-                  <div className="bg-[#F5F5F7] rounded-[22px] p-3.5 min-h-[148px]">
-                    <div className="text-xs font-bold text-stone-500">肌肉恢復</div>
-                    <div className="mt-3 space-y-2.5">
-                      {weekHome.muscles.map(muscle => (
-                        <div key={muscle.name} className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-black text-black truncate">{muscle.name}</span>
-                          <span className="text-sm font-black text-[#3F6212] tabular-nums">{muscle.pct}%</span>
-                        </div>
-                      ))}
-                    </div>
+                <section className="pt-3 pb-1 text-center">
+                  <div className="inline-flex items-center rounded-full bg-white px-3 py-1 text-[12px] text-slate-500 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+                    {userName ? `Made for ${userName}` : '今日訓練'} · {format(homeDate, 'M月d日')}
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between px-0.5 pt-1">
-                  <h3 className="text-[17px] font-black text-black">我的課表</h3>
-                  <button
-                    type="button"
-                    onClick={() => context?.navigateTab?.('routines')}
-                    className="text-xs font-black text-stone-500"
-                  >
-                    全部
-                  </button>
-                </div>
-
-                {(context?.customRoutines || []).length === 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => context?.navigateTab?.('routines')}
-                    className="w-full text-left bg-[#F5F5F7] rounded-[22px] p-4"
-                  >
-                    <div className="text-sm font-black text-black">還沒有自訂課表</div>
-                    <div className="text-xs text-stone-500 mt-1">到課表頁挑一天，或建立自己的計畫。</div>
-                  </button>
-                ) : (
-                  <div className="space-y-2.5">
-                    {(context?.customRoutines || []).slice(0, 3).map(routine => (
-                      <button
-                        key={routine.id}
-                        type="button"
-                        onClick={() => context?.startRoutineWorkout(routine)}
-                        className="w-full text-left bg-[#F5F5F7] rounded-[22px] p-4 flex items-center justify-between gap-3"
+                  <h2 className="mt-3 text-[20px] font-semibold tracking-tight text-slate-900 leading-snug">
+                    今天可以開始記錄訓練
+                  </h2>
+                  <div className="mt-4 flex items-center justify-center">
+                    {featuredExercises.map((name, index) => (
+                      <div
+                        key={name}
+                        className="w-14 h-14 rounded-full bg-white border border-black/5 overflow-hidden shadow-sm"
+                        style={{ marginLeft: index === 0 ? 0 : -10, zIndex: featuredExercises.length - index }}
                       >
-                        <div className="min-w-0">
-                          <div className="text-[15px] font-black text-black truncate">{routine.name}</div>
-                          <div className="text-xs text-stone-500 mt-1">{routine.exercises.length} 個動作 · {routine.exercises.slice(0, 3).map(ex => ex.name).join('、')}</div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-                      </button>
+                        <ExerciseSmallGif name={name} />
+                      </div>
                     ))}
                   </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={startSelfLog}
+                    className="mt-5 w-full h-12 rounded-[12px] bg-[#CCFF00] text-black text-[16px] font-semibold"
+                  >
+                    開始重量訓練
+                  </button>
+                </section>
 
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={onStartWorkout}
-                    className="h-12 rounded-full bg-black text-white font-black text-sm active:scale-[0.98]"
-                  >
-                    自由訓練
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => context?.navigateTab?.('routines')}
-                    className="h-12 rounded-full bg-[#CCFF00] text-black font-black text-sm border border-black/10 active:scale-[0.98]"
-                  >
-                    選課表
-                  </button>
-                </div>
+                <TodayMealsCard onOpenDiet={() => context?.navigateTab?.('diet')} />
+
+                <button
+                  type="button"
+                  onClick={() => context?.navigateTab?.('history')}
+                  className="w-full bg-white rounded-[18px] px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[17px] font-semibold text-slate-900">訓練目標</span>
+                    <span className="flex items-center gap-1 text-[15px] text-slate-500 tabular-nums">
+                      {Math.min(weekHome.weekSessions, 3)}/3
+                      <ChevronRight className="w-5 h-5 text-slate-300" />
+                    </span>
+                  </div>
+                  <div className="mt-4 flex items-center">
+                    {[0, 1, 2].map(index => (
+                      <React.Fragment key={index}>
+                        <span className={`w-8 h-8 rounded-full flex items-center justify-center text-[12px] ${weekHome.weekSessions > index ? 'bg-[#CCFF00] text-black' : 'bg-[#F2F2F7] text-slate-400'}`}>
+                          {index + 1}
+                        </span>
+                        {index < 2 && <span className={`flex-1 h-0.5 ${weekHome.weekSessions > index + 1 ? 'bg-[#CCFF00]' : 'bg-[#E5E5EA]'}`} />}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => context?.navigateTab?.('history')}
+                  className="w-full bg-white rounded-[18px] px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-[17px] font-semibold text-slate-900">
+                      <Clock className="w-4 h-4 text-slate-400" />
+                      時間分析
+                    </span>
+                    <ChevronRight className="w-5 h-5 text-slate-300" />
+                  </div>
+                  <div className="mt-2 text-[15px] text-slate-500">
+                    平均 <span className="text-[22px] font-semibold text-slate-900 tabular-nums">{weekHome.weekSessions > 0 ? Math.round(weekHome.weekMinutes / weekHome.weekSessions) : 0}</span> 分鐘
+                  </div>
+                  <div className="text-[13px] text-slate-400 mt-0.5">
+                    {weekHome.weekSessions > 0 ? `本週 ${weekHome.weekSessions} 次 · ${weekHome.weekMinutes} 分鐘` : '本週尚無紀錄'}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => context?.navigateTab?.('profile')}
+                  className="w-full bg-white rounded-[18px] px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[17px] font-semibold text-slate-900">體重</span>
+                    <ChevronRight className="w-5 h-5 text-slate-300" />
+                  </div>
+                  <div className="mt-2 text-[28px] font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
+                    {latestWeight?.weight ? latestWeight.weight : '--'}
+                    <span className="text-[15px] font-normal text-slate-400 ml-1">kg</span>
+                  </div>
+                  <div className="text-[12px] text-slate-400 mt-1.5">
+                    {latestWeight?.weight ? `最後更新：${format(new Date(latestWeight.date), 'yyyy-MM-dd HH:mm')}` : '尚未記錄'}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => context?.navigateTab?.('profile')}
+                  className="w-full bg-white rounded-[18px] px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[17px] font-semibold text-slate-900">體態紀錄</span>
+                    <ChevronRight className="w-5 h-5 text-slate-300" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-3">
+                    {(['before', 'now'] as const).map(slot => (
+                      <div key={slot} className="rounded-[12px] border border-dashed border-slate-200 aspect-[3/4] overflow-hidden bg-[#FAFAFA] flex flex-col items-center justify-center">
+                        {progressPhotos[slot] ? (
+                          <img src={progressPhotos[slot]} alt={slot === 'before' ? '之前' : '現在'} className="w-full h-full object-cover" />
+                        ) : (
+                          <>
+                            <Plus className="w-7 h-7 text-slate-400" />
+                            <span className="mt-2 text-[13px] text-slate-400">{slot === 'before' ? '之前' : '現在'}</span>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => context?.navigateTab?.('routines')}
+                  className="w-full bg-white rounded-[18px] px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[17px] font-semibold text-slate-900">課表</span>
+                    <ChevronRight className="w-5 h-5 text-slate-300" />
+                  </div>
+                  <div className="text-[13px] text-slate-400 mt-1">將常用動作儲存為課表</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={startSelfLog}
+                  className="fixed left-1/2 -translate-x-1/2 z-40 h-11 px-5 rounded-full bg-black text-white text-[15px] font-semibold shadow-lg flex items-center gap-1"
+                  style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}
+                >
+                  <Plus className="w-4 h-4" />
+                  記錄運動
+                </button>
               </div>
             ) : (
               <div className="bg-white rounded-[28px] p-4 sm:p-5 border-2 border-black shadow-sm space-y-3.5">
@@ -820,8 +911,9 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
               </div>
             )}
 
-            {/* 動作庫區塊 */}
-            <div className="space-y-3.5">
+            {/* 動作庫區塊：從重量訓練進入後才顯示 */}
+            {(session.isActive || libraryOpen) && (
+            <div id="exercise-library" className="space-y-3.5">
               <div className="flex items-center justify-between px-1">
                 <h3 className="text-sm font-black text-slate-900">
                   {session.isActive ? '新增動作到本次訓練' : '動作庫'}
@@ -924,6 +1016,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                 ))}
               </div>
             </div>
+            )}
           </motion.div>
         ) : (
           <motion.div 
@@ -964,6 +1057,16 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                 {getMuscleGroupDisplay(getMuscleGroup(currentDetailEx?.name || '')).cn}
               </div>
             </div>
+
+            {detailTab === 'guide' && (
+              <div className="w-full bg-white rounded-2xl overflow-hidden flex items-center justify-center border border-black/5">
+                <ExerciseGifDisplay
+                  name={currentDetailEx?.name || ''}
+                  className="w-full h-auto max-h-[280px] object-contain rounded-2xl block select-none mx-auto bg-white"
+                  containerClassName="relative overflow-hidden rounded-2xl flex items-center justify-center bg-white min-h-[220px]"
+                />
+              </div>
+            )}
 
             {/* 三段式分頁控制器：說明 / 記錄 / 圖表 */}
             <div className="bg-slate-100 p-1 rounded-2xl flex items-center justify-between gap-1 select-none border border-black/5">
@@ -1015,10 +1118,6 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
             {/* 分頁 1：「說明」 */}
             {detailTab === 'guide' && (
               <div className="space-y-3">
-                <div className="w-full bg-white rounded-2xl overflow-hidden flex items-center justify-center">
-                  <ExerciseGifDisplay name={currentDetailEx?.name || ''} />
-                </div>
-
                 <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-black/5 shadow-xs space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-black">
@@ -1157,33 +1256,32 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                             scale: set.completed ? [1, 1.015, 1] : 1 
                           }}
                           exit={{ opacity: 0, scale: 0.95, y: -10, transition: { duration: 0.15 } }}
-                          className={`p-2 sm:p-2.5 rounded-2xl border transition-all ${
+                          className={`relative p-2 sm:p-2.5 pt-3 rounded-2xl border transition-all ${
                             set.completed 
                               ? 'bg-[#CCFF00] border-black/80 shadow-xs' 
                               : 'bg-white border-slate-200 shadow-2xs'
                           }`}
                         >
-                          <div className="flex items-center gap-1.5">
-                            {/* 1. 組數序號與刪除鈕 */}
-                            <div className="w-9 shrink-0 flex flex-col items-center justify-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => onUpdate({
+                              ...session,
+                              exercises: session.exercises.map(e => e.id !== currentDetailEx!.id ? e : {
+                                ...e,
+                                sets: e.sets.filter(s => s.id !== set.id)
+                              })
+                            })}
+                            className="absolute top-1 left-1 w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-black active:scale-90"
+                            title="刪除此組"
+                            aria-label={`刪除第 ${index + 1} 組`}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                          <div className="flex items-center gap-1.5 pl-4">
+                            <div className="w-8 shrink-0 flex items-center justify-center">
                               <span className="text-xs font-black text-slate-900 font-mono tabular-nums leading-none">
                                 #{index + 1}
                               </span>
-                              <button 
-                                type="button"
-                                onClick={() => onUpdate({ 
-                                  ...session, 
-                                  exercises: session.exercises.map(e => e.id !== currentDetailEx!.id ? e : { 
-                                    ...e, 
-                                    sets: e.sets.filter(s => s.id !== set.id) 
-                                  }) 
-                                })} 
-                                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-black/5 active:scale-90 transition-colors cursor-pointer"
-                                title="刪除此組"
-                                aria-label={`刪除第 ${index + 1} 組`}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
                             </div>
 
                             {/* 2. 重量控制欄位（±2.5kg，44px 高度觸控友善） */}
@@ -1286,7 +1384,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
 
                           {/* 上次同組紀錄參考（安靜排版，無重複單位干擾） */}
                           {prevSet && (
-                            <div className="pl-10 pt-1 text-[11px] font-bold text-black/55 tabular-nums">
+                            <div className="pl-12 pt-1 text-[11px] font-bold text-black/55 tabular-nums">
                               上次：{prevSet.weight} kg × {prevSet.reps} 次
                             </div>
                           )}
@@ -1337,7 +1435,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                   <button 
                     type="button"
                     onClick={handleAttemptFinish} 
-                    className="h-11 rounded-xl bg-white hover:bg-slate-50 text-slate-900 border-2 border-slate-900/20 hover:border-slate-900 font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                    className="h-11 rounded-xl bg-black text-white font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                   >
                     <Save className="w-4 h-4 stroke-[2.5]" />
                     <span>結束並儲存訓練</span>

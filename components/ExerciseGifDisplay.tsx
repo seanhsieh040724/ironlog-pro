@@ -14,6 +14,7 @@ interface ExerciseMp4PlayerProps {
   mp4Url: string;
   posterUrl: string | null;
   containerClassName: string;
+  mediaClassName: string;
 }
 
 /**
@@ -30,7 +31,8 @@ const ExerciseMp4Player: React.FC<ExerciseMp4PlayerProps> = ({
   cleanName,
   mp4Url,
   posterUrl,
-  containerClassName
+  containerClassName,
+  mediaClassName
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isVideoLoading, setIsVideoLoading] = useState(true);
@@ -109,7 +111,7 @@ const ExerciseMp4Player: React.FC<ExerciseMp4PlayerProps> = ({
             <img
               src={posterUrl}
               alt={cleanName}
-              className="w-full h-auto max-h-[220px] sm:max-h-[260px] md:max-h-[300px] object-contain rounded-2xl block select-none mx-auto bg-white"
+              className={mediaClassName}
             />
           )}
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-black/90 text-white px-3.5 py-1.5 rounded-full text-xs font-bold shadow-lg border border-white/10 z-20 whitespace-nowrap">
@@ -146,7 +148,7 @@ const ExerciseMp4Player: React.FC<ExerciseMp4PlayerProps> = ({
             playsInline
             preload="auto"
             style={{ objectFit: 'contain', backgroundColor: '#FFFFFF' }}
-            className="w-full h-auto max-h-[220px] sm:max-h-[260px] md:max-h-[300px] object-contain rounded-2xl block select-none mx-auto bg-white"
+            className={mediaClassName}
             onLoadedMetadata={() => {
               setIsVideoLoading(false);
               attemptPlay();
@@ -276,8 +278,8 @@ const ExerciseGifPlayer: React.FC<ExerciseGifPlayerProps> = ({
 
 export const ExerciseGifDisplay: React.FC<ExerciseGifDisplayProps> = ({
   name,
-  className = "w-full h-auto object-cover rounded-2xl block",
-  containerClassName = "relative overflow-hidden rounded-2xl flex items-center justify-center bg-white min-h-[180px] sm:min-h-[220px]"
+  className = "w-full h-auto max-h-[280px] object-contain rounded-2xl block select-none mx-auto bg-white",
+  containerClassName = "relative overflow-hidden rounded-2xl flex items-center justify-center bg-white min-h-[220px] sm:min-h-[260px]"
 }) => {
   const cleanName = (name || '').trim();
   const isMp4 = isMp4Exercise(cleanName);
@@ -292,6 +294,7 @@ export const ExerciseGifDisplay: React.FC<ExerciseGifDisplayProps> = ({
         mp4Url={mp4Url || ''}
         posterUrl={posterUrl}
         containerClassName={containerClassName}
+        mediaClassName={className}
       />
     );
   }

@@ -368,6 +368,38 @@ export async function handleFoodAnalysis(image: unknown) {
   throw lastError || new Error("食物影像分析失敗，請稍後再試。");
 }
 
+export async function handleFoodTextAnalysis(description: unknown) {
+  const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
+  if (!apiKey) {
+    throw new Error("AI 服務尚未完成伺服器設定，請聯繫管理員。");
+  }
+  const text = typeof description === 'string' ? description.trim() : '';
+  if (!text || text.length > 300) {
+    throw new Error("請用 300 字以內描述這餐吃了什麼。");
+  }
+
+  const ai = getGeminiClient(apiKey);
+  const prompt = `${FOOD_ANALYSIS_PROMPT}
+
+請改為根據這段文字描述估算，不要假設沒寫到的大量份量：
+${text}`;
+
+  let lastError: any = null;
+  for (const model of FLASH_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [prompt],
+      });
+      if (response.text) return response.text;
+    } catch (err: any) {
+      console.warn(`handleFoodTextAnalysis model ${model} failed:`, err?.message || err);
+      lastError = err;
+    }
+  }
+  throw lastError || new Error("食物文字分析失敗，請稍後再試。");
+}
+
 export async function handleDietSuggestions(metrics: any, goal: any) {
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
   if (!apiKey) {

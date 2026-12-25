@@ -799,17 +799,17 @@ export const RoutineView: React.FC<{
 
                         <div className="space-y-2.5">
                           {mockSets.map((set, index) => (
-                            <div key={set.id} className={`grid grid-cols-[40px_1fr_1fr_44px] gap-1.5 items-center p-2 rounded-2xl border transition-all ${set.completed ? 'bg-[#CCFF00]/25 border-black shadow-xs' : 'bg-white border-black/10 shadow-sm'}`}>
-                              <div className="flex flex-col items-center justify-center gap-0.5">
+                            <div key={set.id} className={`relative grid grid-cols-[40px_1fr_1fr_44px] gap-1.5 items-center p-2 pt-3 rounded-2xl border transition-all ${set.completed ? 'bg-[#CCFF00]/25 border-black shadow-xs' : 'bg-white border-black/10 shadow-sm'}`}>
+                              <button
+                                type="button"
+                                onClick={() => setMockSets(mockSets.filter(s => s.id !== set.id))}
+                                className="absolute top-1 left-1 w-6 h-6 rounded-full flex items-center justify-center text-slate-400 active:text-black"
+                                aria-label={`刪除此組 ${index + 1}`}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                              <div className="flex items-center justify-center pl-3">
                                 <span className="text-sm font-black text-black tabular-nums leading-none">#{index + 1}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setMockSets(mockSets.filter(s => s.id !== set.id))}
-                                  className="w-7 h-6 flex items-center justify-center text-slate-400 active:text-red-500 transition-colors"
-                                  aria-label={`刪除此組 ${index + 1}`}
-                                >
-                                  <MinusCircle className="w-4 h-4" />
-                                </button>
                               </div>
 
                               <div className="flex items-center bg-slate-100 rounded-xl border border-black/10 overflow-hidden h-11">
@@ -961,7 +961,8 @@ export const RoutineView: React.FC<{
     <div className="space-y-6 pb-40 px-1">
       {/* 頂部標題區 - 依據 IMG_9161.PNG 設計 */}
       <div className="pt-2 space-y-3">
-        <h1 className="text-[28px] sm:text-3xl font-black tracking-tight text-black">課表</h1>
+        <h1 className="text-[28px] sm:text-3xl font-black tracking-tight text-black">探索課表</h1>
+        <p className="text-sm font-bold text-stone-500">依每週天數挑選分化，或建立自己的訓練。</p>
         <div className="flex items-center gap-3 bg-[#F5F5F7] rounded-2xl px-4 h-12">
           <Search className="w-4 h-4 text-stone-400 shrink-0" />
           <input
@@ -1012,7 +1013,7 @@ export const RoutineView: React.FC<{
             onClick={() => setSelectedGender('male')}
             className={`px-3 py-1.5 rounded-xl text-[13px] font-black transition-all ${
               selectedGender === 'male' 
-                ? 'bg-[#CCFF00] text-black border border-black/10 shadow-xs' 
+                ? 'bg-[#007AFF] text-white' 
                 : 'text-stone-400'
             }`}
           >
@@ -1022,7 +1023,7 @@ export const RoutineView: React.FC<{
             onClick={() => setSelectedGender('female')}
             className={`px-3 py-1.5 rounded-xl text-[13px] font-black transition-all ${
               selectedGender === 'female' 
-                ? 'bg-[#CCFF00] text-black border border-black/10 shadow-xs' 
+                ? 'bg-[#FF2D55] text-white' 
                 : 'text-stone-400'
             }`}
           >

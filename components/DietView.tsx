@@ -11,6 +11,8 @@ import {
   Star
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { MealLogSheet } from './MealLogSheet';
+import { MealKey } from '../utils/foodLog';
 import { 
   analyzeFoodImage, 
   sanitizeFoodAnalysisText, 
@@ -50,7 +52,7 @@ interface ExerciseBurnItem {
   timestamp: number;
 }
 
-export const DietView: React.FC = () => {
+export const DietView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const context = useContext(AppContext);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
@@ -249,6 +251,8 @@ export const DietView: React.FC = () => {
     });
     setShowRecalcModal(true);
   };
+
+  const [mealSheet, setMealSheet] = useState<MealKey | null>(null);
 
   // 手動新增食物表單
   const [foodForm, setFoodForm] = useState({
@@ -769,8 +773,24 @@ export const DietView: React.FC = () => {
   return (
     <div className="space-y-4 pb-28">
       {/* 頂部大標題：統一命名為「飲食分析」 */}
-      <div className="px-1 pt-1">
-        <h1 className="text-2xl font-black text-slate-900 tracking-tight">飲食分析</h1>
+      <div className="px-1 pt-1 flex items-center">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-10 h-10 flex items-center justify-center"
+            aria-label="返回訓練"
+          >
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+        )}
+        <h1 className="flex-1 text-center text-[17px] font-semibold text-slate-900">
+          {(() => {
+            const selected = parseDateKey(selectedDateKey);
+            return `${selected.getMonth() + 1}月 ${selected.getDate()}日`;
+          })()}
+        </h1>
+        <div className="w-10" />
       </div>
 
       {/* 頂部頁籤切換：營養攝取 vs 超市掃描 */}
@@ -822,119 +842,75 @@ export const DietView: React.FC = () => {
           >
             {/* 橫向週曆與「記錄飲食」整合操作區塊 */}
             <div className="space-y-4">
-              <div className="flex items-center justify-between px-0.5 gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 leading-none truncate">
-                    {(() => {
-                      const selected = parseDateKey(selectedDateKey);
-                      const weekDays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
-                      return `${selected.getFullYear()}/${selected.getMonth() + 1}/${selected.getDate()} ${weekDays[selected.getDay()]}`;
-                    })()}
-                  </h2>
-                  {selectedDateKey !== todayKey && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDateKey(todayKey)}
-                      className="text-[10px] font-black bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full shrink-0"
-                    >
-                      回到今天
-                    </button>
-                  )}
+              {selectedDateKey !== todayKey && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDateKey(todayKey)}
+                    className="text-[12px] bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full"
+                  >
+                    回到今天
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMonthViewDate(parseDateKey(selectedDateKey));
-                    setShowMonthCalendarModal(true);
-                  }}
-                  className="w-10 h-10 rounded-xl bg-white border border-slate-200/90 text-slate-800 flex items-center justify-center shrink-0 active:scale-95"
-                  aria-label="開啟月曆"
-                >
-                  <Calendar className="w-5 h-5" />
-                </button>
-              </div>
+              )}
               <WeekDateStrip
                 selectedDate={parseDateKey(selectedDateKey)}
                 onSelect={(day) => setSelectedDateKey(formatDateKey(day))}
                 markedDates={markedDietDates}
               />
-
-              {/* 「＋ 記錄飲食」按鈕：整合在週曆卡片下方 */}
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowBottomSheet(true)}
-                  className="w-full h-12 rounded-2xl bg-[#CCFF00] hover:bg-[#b8e600] text-black font-black text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-xs cursor-pointer"
-                >
-                  <Plus className="w-4 h-4 stroke-[3] text-black" />
-                  <span className="tracking-wide">記錄飲食</span>
-                </button>
-              </div>
             </div>
 
             {/* 卡片 1：每日熱量目標 (與截圖 100% 結構一致) */}
-            <div className="bg-white rounded-[28px] p-6 border border-black/5 shadow-sm space-y-3">
+            <div className="bg-white rounded-[18px] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
               <div className="flex items-center justify-between">
-                <h2 className="text-base md:text-lg font-black text-slate-900 tracking-tight">
-                  {selectedDateKey === todayKey ? '每日熱量目標' : `${selectedDateKey} 熱量目標`}
-                </h2>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      if (aiMealPlan) {
-                        setShowAiMealPlanModal(true);
-                      } else {
-                        handleGenerateMealPlan();
-                      }
-                    }}
-                    disabled={isGeneratingMealPlan}
-                    className="bg-slate-100 hover:bg-[#CCFF00]/20 text-slate-800 hover:text-black px-3.5 py-1.5 rounded-full text-xs font-black transition-all active:scale-95 shadow-2xs flex items-center gap-1.5"
-                  >
-                    {isGeneratingMealPlan ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
-                    ) : (
-                      <IosIcon from="#BF5AF2" to="#5E5CE6" className="w-4 h-4 rounded-[5px]">
-                        <Sparkles className="w-2.5 h-2.5" />
-                      </IosIcon>
-                    )}
-                    <span>AI 專屬餐單</span>
-                  </button>
-
-                  <button
-                    onClick={openRecalcModal}
-                    className="bg-slate-100 hover:bg-[#CCFF00]/30 text-slate-800 hover:text-black px-3.5 py-2 rounded-full text-xs font-black transition-all active:scale-95 shadow-2xs"
-                  >
-                    調整目標
-                  </button>
+                <div className="flex items-center gap-1.5 text-[17px] font-semibold text-slate-900">
+                  <Flame className="w-4 h-4 text-[#FF3B30]" />
+                  熱量
                 </div>
+                <button type="button" onClick={openRecalcModal} className="text-[15px] text-slate-500">設定</button>
               </div>
-
-              <div>
-                <div className="text-5xl font-black text-slate-900 tracking-tight leading-none tabular-nums">
-                  {targetCalories}
+              {!(latest.weight > 0 && latest.height > 0 && latest.age > 0) && (
+                <p className="text-[13px] text-slate-400 mt-1">請設定目標卡路里</p>
+              )}
+              <div className="mt-3 flex items-center gap-5">
+                <div className="relative w-28 h-28 shrink-0">
+                  <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+                    <circle cx="60" cy="60" r="48" fill="none" stroke="#E5E5EA" strokeWidth="10" />
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="48"
+                      fill="none"
+                      stroke="#CCFF00"
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                      strokeDasharray={`${Math.min(100, targetCalories > 0 ? (consumed.calories / targetCalories) * 100 : 0) * 3.016} 301.6`}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <div className="text-[20px] font-semibold tabular-nums text-slate-900">{consumed.calories}kcal</div>
+                    <div className="text-[12px] text-slate-400">已攝取</div>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 mt-2">
-                  <span className="text-xs font-bold text-slate-500">
-                    大卡 / 日
-                  </span>
-                  <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                    目標體重：{globalGoal.targetWeight || latest.weight || 75} kg
-                  </span>
-                  {globalGoal.targetWeight && latest.weight > 0 && globalGoal.targetWeight !== latest.weight && (
-                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                      globalGoal.targetWeight < latest.weight ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-700'
-                    }`}>
-                      {globalGoal.targetWeight < latest.weight 
-                        ? `目標減重 ${(latest.weight - globalGoal.targetWeight).toFixed(1)} kg` 
-                        : `目標增重 ${(globalGoal.targetWeight - latest.weight).toFixed(1)} kg`}
-                    </span>
-                  )}
+                <div className="flex-1 space-y-2">
+                  <div>
+                    <div className="text-[13px] text-slate-500">碳水化合物</div>
+                    <div className="text-[17px] font-semibold tabular-nums">{consumed.carbs}g</div>
+                  </div>
+                  <div>
+                    <div className="text-[13px] text-slate-500">蛋白質</div>
+                    <div className="text-[17px] font-semibold tabular-nums">{consumed.protein}g</div>
+                  </div>
+                  <div>
+                    <div className="text-[13px] text-slate-500">脂肪</div>
+                    <div className="text-[17px] font-semibold tabular-nums">{consumed.fat}g</div>
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* 卡片 2：今日營養攝取 */}
-            <div className="bg-white rounded-[28px] p-6 border border-black/5 shadow-sm space-y-5">
+            {false && <div className="bg-white rounded-[28px] p-6 border border-black/5 shadow-sm space-y-5">
               {/* 頂部標題與分享圖示 */}
               <div className="flex items-center justify-between">
                 <h2 className="text-base md:text-lg font-black text-slate-900 tracking-tight">
@@ -1074,10 +1050,10 @@ export const DietView: React.FC = () => {
                   <span>運動消耗</span>
                 </button>
               </div>
-            </div>
+            </div>}
 
             {/* 今日飲水追蹤卡片 */}
-            <div className="bg-white rounded-[28px] p-5 border border-black/5 shadow-sm flex items-center justify-between">
+            {false && <div className="bg-white rounded-[28px] p-5 border border-black/5 shadow-sm flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <IosIcon from="#64D2FF" to="#007AFF" className="w-10 h-10 rounded-[12px]">
                   <GlassWater className="w-5 h-5" />
@@ -1104,55 +1080,76 @@ export const DietView: React.FC = () => {
                   +500ml
                 </button>
               </div>
-            </div>
+            </div>}
 
             {/* 今日餐點與運動消耗明細記錄清單 */}
-            {(foodLogs.length > 0 || exerciseLogs.length > 0) && (
-              <div className="bg-white rounded-[28px] p-6 border border-black/5 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-black text-slate-900">
-                    {selectedDateKey === todayKey ? '今日飲食與消耗紀錄' : `${selectedDateKey} 飲食與消耗紀錄`}
-                  </h3>
-                  <span className="text-[11px] font-bold text-slate-400">
-                    共 {foodLogs.length} 筆食物 · {exerciseLogs.length} 筆運動
-                  </span>
-                </div>
+            <div className="space-y-2">
+                <h3 className="px-1 text-[15px] text-slate-500">飲食</h3>
 
-                <div className="divide-y divide-slate-100">
-                  {/* 食物紀錄 */}
-                  {foodLogs.map((item) => (
-                    <div key={item.id} className="py-3 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${item.isAiAnalyzed ? 'bg-amber-500' : 'bg-[#82CC00]'}`} />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="font-black text-slate-900 truncate">{item.name}</p>
-                            {item.isAiAnalyzed && (
-                              <span className="text-[9px] font-black text-black bg-[#CCFF00] px-1.5 py-0.5 rounded-full shrink-0">
-                                AI 拍照
-                              </span>
-                            )}
-                            {item.timestamp && (
-                              <span className="text-[10px] text-slate-400 font-medium">
-                                {new Date(item.timestamp).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}
-                              </span>
-                            )}
+                <div className="space-y-2">
+                  {/* 依餐別排成時間軸 */}
+                  {([
+                    { key: 'breakfast', label: '早餐' },
+                    { key: 'lunch', label: '午餐' },
+                    { key: 'dinner', label: '晚餐' },
+                    { key: 'snack', label: '點心' }
+                  ] as const).map(meal => {
+                    const items = foodLogs.filter(item => (item.mealType || 'snack') === meal.key);
+                    const mealCalories = items.reduce((sum, item) => sum + (item.calories || 0), 0);
+                    return (
+                      <div key={meal.key} className="bg-white rounded-[16px] px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[17px] font-semibold text-slate-900">{meal.label}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[15px] text-slate-400 tabular-nums">{mealCalories}kcal</span>
+                            <button
+                              type="button"
+                              onClick={() => setMealSheet(meal.key)}
+                              className="w-8 h-8 rounded-full bg-[#3A3A3C] text-white flex items-center justify-center"
+                              aria-label={`新增${meal.label}`}
+                            >
+                              <Plus className="w-4 h-4 stroke-[3]" />
+                            </button>
                           </div>
-                          <p className="text-[10px] text-slate-500 font-bold mt-0.5">
-                            <span className="text-slate-900 font-black">{item.calories} kcal</span> · 蛋 {item.protein}g · 碳 {item.carbs}g · 脂 {item.fat}g
-                          </p>
+                        </div>
+                        <div className="divide-y divide-slate-100">
+                          {items.map((item) => (
+                            <div key={item.id} className="py-3 flex items-center justify-between text-xs">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className={`w-2 h-2 rounded-full shrink-0 ${item.isAiAnalyzed ? 'bg-amber-500' : 'bg-[#82CC00]'}`} />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <p className="font-black text-slate-900 truncate">{item.name}</p>
+                                    {item.isAiAnalyzed && (
+                                      <span className="text-[9px] font-black text-black bg-[#CCFF00] px-1.5 py-0.5 rounded-full shrink-0">
+                                        AI 拍照
+                                      </span>
+                                    )}
+                                    {item.timestamp && (
+                                      <span className="text-[10px] text-slate-400 font-medium">
+                                        {new Date(item.timestamp).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[10px] text-slate-500 font-bold mt-0.5">
+                                    <span className="text-slate-900 font-black">{item.calories} kcal</span> · 蛋 {item.protein}g · 碳 {item.carbs}g · 脂 {item.fat}g
+                                  </p>
+                                </div>
+                              </div>
+
+                              <button
+                                onClick={() => handleDeleteFoodItem(item.id)}
+                                className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg transition-colors shrink-0"
+                                title="刪除紀錄"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ))}
                         </div>
                       </div>
-
-                      <button
-                        onClick={() => handleDeleteFoodItem(item.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg transition-colors shrink-0"
-                        title="刪除紀錄"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   {/* 運動紀錄 */}
                   {exerciseLogs.map((ex) => (
@@ -1185,7 +1182,14 @@ export const DietView: React.FC = () => {
                     <span className="text-sm font-black text-slate-900">{consumed.calories} kcal</span>
                   </div>
                 )}
-              </div>
+            </div>
+            {mealSheet && (
+              <MealLogSheet
+                meal={mealSheet}
+                dateKey={selectedDateKey}
+                onClose={() => setMealSheet(null)}
+                onAdded={(item) => setFoodLogs(prev => [item, ...prev.filter(food => food.id !== item.id)])}
+              />
             )}
           </motion.div>
         ) : (

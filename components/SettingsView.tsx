@@ -75,6 +75,8 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   // 偏好設定
   const [weightUnit, setWeightUnit] = useState<string>(() => localStorage.getItem('ironlog_weight_unit') || 'kg');
   const [language, setLanguage] = useState<string>(() => localStorage.getItem('ironlog_language') || '繁體中文');
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(() => localStorage.getItem('ironlog_notifications_enabled') !== '0');
+  const [openFaq, setOpenFaq] = useState<string | null>(null);
 
   // Modals
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
@@ -458,102 +460,13 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         <div className="w-11" />
       </div>
 
-      {/* 帳戶卡片 */}
-      <div className="bg-white rounded-[28px] p-6 border border-black/5 shadow-sm space-y-4">
-        <div 
-          onClick={() => {
-            setEditNameInput(userName);
-            setEditEmailInput(userEmail);
-            setShowEditProfileModal(true);
-          }}
-          className="flex items-center justify-between cursor-pointer group"
-        >
-          <div className="flex items-center gap-4 min-w-0 pr-2">
-            {/* 頭像 */}
-            <div className="w-16 h-16 rounded-full bg-[#CCFF00]/15 border border-[#82CC00]/30 flex items-center justify-center text-[#82CC00] shrink-0 overflow-hidden shadow-inner">
-              {profileImage ? (
-                <img src={profileImage} alt="User Avatar" className="w-full h-full object-cover" />
-              ) : (
-                <User className="w-8 h-8 fill-current" />
-              )}
-            </div>
-
-            {/* 本機個人資料與儲存狀態 */}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-slate-500 font-bold">本機檔案</span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
-                  <HardDrive className="w-2.5 h-2.5" />
-                  {socialAccount ? `已用 ${SOCIAL_LABEL[socialAccount.provider]} 保存` : '僅存於此裝置'}
-                </span>
-              </div>
-              <h2 className="text-[17px] font-black text-slate-900 leading-snug break-all tracking-tight mt-0.5">
-                {userName ? userName : '本機訓練者'}
-              </h2>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                {userEmail ? userEmail : `已記錄 ${stats.totalWorkouts} 次訓練 · 建議定期匯出備份`}
-              </p>
-              <span className="text-xs font-bold text-[#3F6212] mt-1 inline-block group-hover:underline">
-                點擊編輯暱稱與頭像
-              </span>
-            </div>
-          </div>
-
-          <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-slate-500 shrink-0 transition-colors" />
-        </div>
-
-        {/* 升級耶巴蒂 Pro 按鈕 */}
-        <div>
-          <button
-            onClick={() => setShowProModal(true)}
-            className="bg-[#CCFF00] hover:bg-[#b8e600] active:scale-[0.98] text-black font-black text-sm py-2.5 px-5 rounded-2xl shadow-sm inline-flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4 text-black" />
-            <span>{isSubscribed ? '耶巴蒂 Pro（已開通）' : '升級耶巴蒂 Pro'}</span>
-          </button>
-        </div>
-      </div>
-
-      <div>
-        <h3 className="text-base font-bold text-slate-700 px-1 mb-2.5 tracking-tight">社群帳號登入</h3>
-        <div className="bg-white rounded-[28px] border border-black/5 shadow-sm overflow-hidden divide-y divide-slate-100">
-          {([
-            { id: 'line' as const, label: '以 LINE 登入', icon: <LineIcon /> },
-            { id: 'google' as const, label: '以 Google 登入', icon: <GoogleIcon /> },
-            { id: 'apple' as const, label: '以 Apple 登入', icon: <AppleIcon /> }
-          ]).map(item => {
-            const active = socialAccount?.provider === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => signInWith(item.id)}
-                className="w-full p-4 flex items-center gap-3 text-left hover:bg-slate-50/70"
-              >
-                {item.icon}
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-bold text-slate-900">{item.label}</span>
-                  <span className="block text-xs text-slate-400 font-medium mt-0.5">
-                    {active
-                      ? `已登入 · 紀錄已保存 ${format(new Date(socialAccount.savedAt), 'M/d HH:mm')}`
-                      : '登入後保存訓練、課表與飲食紀錄'}
-                  </span>
-                </span>
-                {active && <Check className="w-4 h-4 text-[#3F6212] shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-        {socialAccount && (
-          <button
-            type="button"
-            onClick={signOutSocial}
-            className="mt-2 px-1 text-xs font-bold text-slate-400"
-          >
-            登出 {SOCIAL_LABEL[socialAccount.provider]}
-          </button>
-        )}
-      </div>
+      <button
+        type="button"
+        onClick={() => setShowProModal(true)}
+        className="w-full h-12 rounded-[16px] bg-[#CCFF00] text-black text-[15px] font-semibold"
+      >
+        {isSubscribed ? '耶巴蒂 Pro（已開通）' : '升級耶巴蒂 Pro'}
+      </button>
 
       {/* 偏好設定標題 */}
       <div>
@@ -601,6 +514,32 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             </div>
           </div>
 
+          <div className="p-5 flex items-center justify-between gap-3">
+            <div>
+              <h4 className="text-[15px] font-bold text-slate-900 leading-tight">通知</h4>
+              <p className="text-xs text-slate-400 font-medium mt-0.5">組間休息結束時提醒</p>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const next = !notificationsEnabled;
+                if (next && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+                  await Notification.requestPermission();
+                }
+                if (next && window.webkit?.messageHandlers?.notificationHandler) {
+                  window.webkit.messageHandlers.notificationHandler.postMessage({ action: 'requestPermission' });
+                }
+                setNotificationsEnabled(next);
+                localStorage.setItem('ironlog_notifications_enabled', next ? '1' : '0');
+              }}
+              className={`w-12 h-7 rounded-full p-0.5 transition-colors ${notificationsEnabled ? 'bg-[#CCFF00]' : 'bg-slate-200'}`}
+              aria-pressed={notificationsEnabled}
+              aria-label="通知"
+            >
+              <span className={`block w-6 h-6 rounded-full bg-white shadow-sm transition-transform ${notificationsEnabled ? 'translate-x-5' : ''}`} />
+            </button>
+          </div>
+
           {/* 選擇語言 */}
           <div 
             onClick={() => setShowLanguageModal(true)}
@@ -636,29 +575,6 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         </div>
 
         <div className="bg-white rounded-[28px] border border-black/5 shadow-sm overflow-hidden divide-y divide-slate-100">
-          {/* 成就里程碑 */}
-          <div 
-            onClick={() => {
-              if (context?.navigateTab) {
-                context.navigateTab('achievements');
-              } else {
-                setShowAchievementsModal(true);
-              }
-            }}
-            className="p-5 flex items-center justify-between cursor-pointer hover:bg-slate-50/70 transition-colors group"
-          >
-            <div className="flex items-center gap-3.5">
-              <div className="w-7 h-7 flex items-center justify-center text-amber-500 shrink-0">
-                <Trophy className="w-6 h-6 stroke-[1.8]" />
-              </div>
-              <div>
-                <h4 className="text-[15px] font-bold text-slate-900 leading-tight">訓練成就系統</h4>
-                <p className="text-xs text-slate-400 font-medium mt-0.5">已解鎖 {globalUnlockedList.length} / {globalProgressList.length} 個里程碑</p>
-              </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-slate-500 shrink-0 transition-colors" />
-          </div>
-
           {/* 免費匯出完整備份 */}
           <div 
             onClick={handleExportData}
@@ -732,6 +648,32 @@ export const SettingsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
           </div>
         </div>
       </div>
+
+      <div>
+        <h3 className="text-base font-bold text-slate-700 px-1 mb-2.5 tracking-tight">常見問題</h3>
+        <div className="bg-white rounded-[28px] border border-black/5 shadow-sm overflow-hidden divide-y divide-slate-100">
+          {[
+            { id: 'backup', q: '換手機後紀錄會不見嗎？', a: '訓練、課表和飲食都存在這台裝置。換機前請先匯出 JSON 備份，再在新手機還原。' },
+            { id: 'pro', q: '哪些功能需要 Pro？', a: '本週報告、肌群訓練容量分佈、AI 飲食辨識、AI 專屬餐單、營養比例自訂，以及超過 2 組的自訂課表。' },
+            { id: 'login', q: '登入後資料會同步到雲端嗎？', a: '目前登入是把這台裝置上的紀錄保存起來，方便之後找回。完整備份仍建議另外匯出。' }
+          ].map(item => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setOpenFaq(prev => prev === item.id ? null : item.id)}
+              className="w-full p-5 text-left"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[15px] font-bold text-slate-900">{item.q}</span>
+                <ChevronRight className={`w-5 h-5 text-slate-300 transition-transform ${openFaq === item.id ? 'rotate-90' : ''}`} />
+              </div>
+              {openFaq === item.id && <p className="text-[13px] text-slate-500 mt-2 leading-relaxed">{item.a}</p>}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="px-1 text-[13px] text-slate-400">耶巴蒂 版本 1.0.0</div>
 
       {/* 隱藏的頭像上傳 & 備份檔匯入 input */}
       <input 
